@@ -1,0 +1,2369 @@
+<!DOCTYPE html>
+<!--
+  VERSIÓN CORREGIDA (revisión de modelo físico)
+  1. Capa límite: transición continua (origen virtual turbulento con θ continuo + zona de transición
+     suavizada de 0.3·x_cr). El arrastre total se calcula por balance de cantidad de movimiento D = ρU²θ(L),
+     de modo que θ(L), δ, H y F_D son mutuamente consistentes.
+  2. Perfiles: curva CL(α) suave (tramo lineal → redondeo parabólico → pico CLmax → caída post-pérdida
+     con pendiente continua). CLmax y α_crít se calculan a partir de m, t/c y Re.
+  3. CD continuo en Re: fricción de placa mixta laminar-turbulenta (Prandtl-Schlichting) y sin escalones en α_crít.
+  6. Vectores L, D, R a escala común; D con factor de ampliación rotulado (×1, ×5, ×10, ×20).
+  8. Líneas de corriente y trazadores: campo de flujo potencial por método de paneles (Hess-Smith, condición de Kutta);
+     la circulación se fija con el CL del modelo. Las trayectorias bordean el perfil real (remanso, aceleración en el
+     extrados, up/downwash). La zona de separación en pérdida es cualitativa.
+  7. Textos alineados con el modelo (α_crít dinámico, "Aire Medellín" ρ≈1.00 kg/m³ en ambos módulos,
+     término de arrastre de perfil renombrado: no es arrastre inducido).
+-->
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CI3001 Termofluidos 2 | Simulador de Aerodinámica y Capa Límite - EAFIT</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        eafit: {
+                            blue: '#003366',
+                            dark: '#002244',
+                            light: '#0055a5',
+                            gold: '#eab308',
+                            accent: '#0284c7'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        /* Personalización sutil de barras de desplazamiento y sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            background: #cbd5e1;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #003366;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            transition: transform 0.1s ease, background-color 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background: #0284c7;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .math-var {
+            font-family: 'Times New Roman', Times, serif;
+            font-style: italic;
+        }
+        .tab-active {
+            background-color: #ffffff;
+            color: #003366;
+            border-bottom: 3px solid #eab308;
+            box-shadow: 0 2px 6px rgba(0, 51, 102, 0.08);
+        }
+        .tab-inactive {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #e2e8f0;
+        }
+        .tab-inactive:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-eafit-blue selection:text-white">
+
+    <!-- ENCABEZADO INSTITUCIONAL -->
+    <header class="bg-eafit-blue text-white shadow-md border-b border-eafit-dark">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <!-- Emblema geométrico de flujo / perfil -->
+                <div class="w-10 h-10 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M2 14c4-5 11-6 20-2-7 3-14 4-20 2z" fill="currentColor" fill-opacity="0.25"/>
+                        <path d="M2 8c6-3 13-3 20 0" stroke-dasharray="2 2"/>
+                        <path d="M2 18c6 1 13 1 20-1" stroke-dasharray="2 2"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-mono uppercase tracking-wider bg-amber-400/20 text-amber-300 px-2 py-0.5 rounded border border-amber-400/30">CI3001 · Termofluidos 2</span>
+                        <span class="text-xs text-slate-300 hidden sm:inline">Ciencias Aplicadas & Ingeniería · Universidad EAFIT</span>
+                    </div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white mt-0.5">Laboratorio Virtual de Flujo Externo: Perfiles Alares y Capa Límite</h1>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 self-start md:self-auto">
+                <button id="btnOpenGuide" class="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-eafit-dark font-semibold text-xs sm:text-sm px-3.5 py-2 rounded-lg shadow transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+                    Guía Rápida / Retos de Lab
+                </button>
+            </div>
+        </div>
+
+        <!-- NAVEGACIÓN DE MÓDULOS INTEGRADOS -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-1">
+            <nav class="flex space-x-2" aria-label="Módulos del Simulador">
+                <button id="tabModule1" onclick="switchModule(1)" class="tab-active px-4 py-2.5 rounded-t-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer">
+                    <span class="w-5 h-5 rounded-full bg-eafit-blue text-white text-xs flex items-center justify-center font-mono">1</span>
+                    <span>Fuerzas en Perfiles Alares (NACA)</span>
+                </button>
+                <button id="tabModule2" onclick="switchModule(2)" class="tab-inactive px-4 py-2.5 rounded-t-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer">
+                    <span class="w-5 h-5 rounded-full bg-slate-700 text-white text-xs flex items-center justify-center font-mono">2</span>
+                    <span>Capa Límite y Gradiente de Presión</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+
+        <!-- ===================================================================== -->
+        <!-- MÓDULO 1: FUERZAS AERODINÁMICAS EN PERFILES ALARES                    -->
+        <!-- ===================================================================== -->
+        <section id="module1Container" class="space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                
+                <!-- COLUMNA IZQUIERDA: CONTROLES DEL TÚNEL DE VIENTO (4 cols) -->
+                <div class="lg:col-span-4 space-y-4">
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <h2 class="font-bold text-eafit-blue text-sm uppercase tracking-wide flex items-center gap-2">
+                                <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                                Parámetros del Túnel
+                            </h2>
+                            <button id="btnTogglePlay1" class="text-xs font-medium px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+                                ⏸ Pausar flujo
+                            </button>
+                        </div>
+
+                        <!-- Selección de Perfil NACA -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Geometría del Perfil (Serie NACA 4 dígitos)</label>
+                            <select id="nacaPreset" class="w-full text-sm rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-800 font-medium focus:border-eafit-blue focus:outline-none">
+                                <option value="0012">NACA 0012 — Simétrico (Sin curvatura)</option>
+                                <option value="2412" selected>NACA 2412 — Asimétrico clásico (Cessna)</option>
+                                <option value="4415">NACA 4415 — Alta sustentación / Curvatura</option>
+                                <option value="custom">Personalizado (Ajustar m y t/c)</option>
+                            </select>
+
+                            <!-- Sliders de geometría NACA -->
+                            <div class="grid grid-cols-2 gap-3 mt-3 pt-2 border-t border-slate-100">
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1">
+                                        <span class="text-slate-600">Curvatura máx. (<span class="math-var">m</span>)</span>
+                                        <span id="valCamber" class="font-mono font-semibold text-eafit-blue">2.0%</span>
+                                    </div>
+                                    <input type="range" id="sliderCamber" min="0" max="6" step="0.5" value="2" class="w-full">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1">
+                                        <span class="text-slate-600">Espesor (<span class="math-var">t/c</span>)</span>
+                                        <span id="valThickness" class="font-mono font-semibold text-eafit-blue">12%</span>
+                                    </div>
+                                    <input type="range" id="sliderThickness" min="6" max="20" step="1" value="12" class="w-full">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Ángulo de Ataque -->
+                        <div class="bg-slate-50 p-3 rounded-lg border border-slate-200/80">
+                            <div class="flex justify-between items-center mb-1">
+                                <label for="sliderAlpha" class="text-xs font-bold text-slate-800">Ángulo de ataque (<span class="math-var">α</span>)</label>
+                                <div class="flex items-center gap-1.5">
+                                    <span id="stallBadge" class="hidden text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-300 animate-pulse">¡En Pérdida!</span>
+                                    <span id="valAlpha" class="font-mono text-sm font-bold text-eafit-blue bg-white px-2 py-0.5 rounded border border-slate-200">+5.0°</span>
+                                </div>
+                            </div>
+                            <input type="range" id="sliderAlpha" min="-10" max="22" step="0.5" value="5" class="w-full">
+                            <div class="flex justify-between text-[10px] text-slate-400 font-mono mt-1">
+                                <span>-10°</span>
+                                <span>0°</span>
+                                <span id="alphaCritLabel" class="text-amber-600 font-semibold">α_crít ≈ 16°</span>
+                                <span>+22°</span>
+                            </div>
+                        </div>
+
+                        <!-- Velocidad y Cuerda -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="font-semibold text-slate-700">Velocidad corriente libre (<span class="math-var">U</span><sub>∞</sub>)</span>
+                                    <span id="valU1" class="font-mono font-bold text-sky-700">30 m/s</span>
+                                </div>
+                                <input type="range" id="sliderU1" min="5" max="80" step="1" value="30" class="w-full">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="font-semibold text-slate-700">Longitud de cuerda (<span class="math-var">c</span>)</span>
+                                    <span id="valChord" class="font-mono font-bold text-slate-700">1.00 m</span>
+                                </div>
+                                <input type="range" id="sliderChord" min="0.2" max="2.5" step="0.1" value="1.0" class="w-full">
+                            </div>
+                        </div>
+
+                        <!-- Selección de Fluido -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Fluido de trabajo</label>
+                            <select id="fluidSelect1" class="w-full text-xs sm:text-sm rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-eafit-blue focus:outline-none">
+                                <option value="air" selected>Aire estándar 20 °C (ρ = 1.204 kg/m³, μ = 1.825×10⁻⁵ Pa·s)</option>
+                                <option value="air_medellin">Aire Medellín ~1500 msnm, 22 °C (ρ = 1.00 kg/m³, μ = 1.83×10⁻⁵ Pa·s)</option>
+                                <option value="water">Agua líquida (ρ = 998.2 kg/m³, μ = 1.002×10⁻³ Pa·s)</option>
+                                <option value="custom">Personalizado (Ingresar ρ y μ)</option>
+                            </select>
+                            <div id="customFluidInputs1" class="hidden grid-cols-2 gap-2 mt-2 p-2 bg-slate-50 rounded border border-slate-200">
+                                <div>
+                                    <label class="text-[10px] text-slate-600 block">Densidad ρ [kg/m³]</label>
+                                    <input type="number" id="customRho1" value="1.20" step="0.05" min="0.1" class="w-full text-xs font-mono border border-slate-300 rounded px-2 py-1">
+                                </div>
+                                <div>
+                                    <label class="text-[10px] text-slate-600 block">Viscosidad μ [×10⁻⁵ Pa·s]</label>
+                                    <input type="number" id="customMu1" value="1.82" step="0.1" min="0.01" class="w-full text-xs font-mono border border-slate-300 rounded px-2 py-1">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Capas visuales -->
+                        <div class="pt-2 border-t border-slate-100 flex flex-wrap gap-3 text-xs">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
+                                <input type="checkbox" id="chkCpVectors" checked class="rounded text-eafit-blue focus:ring-0">
+                                <span>Distribución <span class="math-var">C<sub>p</sub></span></span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
+                                <input type="checkbox" id="chkForceVectors" checked class="rounded text-eafit-blue focus:ring-0">
+                                <span>Vectores <span class="math-var">L, D, R</span></span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
+                                <input type="checkbox" id="chkStreamlines" checked class="rounded text-eafit-blue focus:ring-0">
+                                <span>Trazadores de flujo</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-slate-700">
+                                <span>Escala de <span class="math-var">D</span>:</span>
+                                <select id="selDragScale" class="text-xs rounded border border-slate-300 bg-white px-1.5 py-0.5">
+                                    <option value="1">×1 (real)</option>
+                                    <option value="5">×5</option>
+                                    <option value="10" selected>×10</option>
+                                    <option value="20">×20</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- COLUMNA DERECHA: CANVAS DE VISUALIZACIÓN + MÉTRICAS + CURVAS POLARES (8 cols) -->
+                <div class="lg:col-span-8 space-y-4">
+                    
+                    <!-- Canvas del Túnel de Viento -->
+                    <div class="bg-slate-900 rounded-xl shadow-md overflow-hidden border border-slate-800 relative">
+                        <!-- Barra superior flotante en el canvas -->
+                        <div class="absolute top-3 left-3 right-3 flex flex-wrap justify-between items-center gap-2 pointer-events-none z-10">
+                            <div class="bg-slate-950/80 backdrop-blur-sm text-white px-3 py-1.5 rounded-lg border border-slate-700/70 text-xs flex items-center gap-3">
+                                <span class="font-mono font-semibold text-amber-400" id="hudAirfoilName">NACA 2412</span>
+                                <span class="text-slate-400">|</span>
+                                <span>Re<sub>c</sub> = <strong id="hudRe1" class="font-mono text-sky-300">1.98×10⁶</strong></span>
+                            </div>
+                            <!-- Leyenda rápida de presión y vectores -->
+                            <div class="bg-slate-950/80 backdrop-blur-sm text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700/70 text-[11px] flex items-center gap-3">
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span> Succión (<span class="math-var">C<sub>p</sub></span> &lt; 0)</span>
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Sobrepresión (<span class="math-var">C<sub>p</sub></span> &gt; 0)</span>
+                            </div>
+                        </div>
+
+                        <div class="w-full h-[340px] sm:h-[390px]">
+                            <canvas id="airfoilCanvas"></canvas>
+                        </div>
+
+                        <!-- Pie informativo de vectores -->
+                        <div class="bg-slate-950 px-4 py-2 border-t border-slate-800 flex flex-wrap justify-between items-center text-xs text-slate-300 gap-2">
+                            <div class="flex items-center gap-4">
+                                <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400 inline-block rounded"></span> Sustentación (<span class="math-var">L</span> ⊥ <span class="math-var">U</span><sub>∞</sub>)</span>
+                                <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-amber-400 inline-block rounded"></span> Arrastre (<span class="math-var">D</span> ∥ <span class="math-var">U</span><sub>∞</sub>)</span>
+                                <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-white inline-block rounded"></span> Resultante (<span class="math-var">R</span>)</span>
+                            </div>
+                            <span class="text-[11px] text-slate-400 font-mono">Fuerzas por unidad de envergadura (b = 1 m) · Líneas de corriente: flujo potencial (paneles) con circulación del CL del modelo</span>
+                        </div>
+                    </div>
+
+                    <!-- Tarjetas de Resultados Cuantitativos -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[11px] font-medium text-slate-500">Coef. Sustentación</div>
+                            <div id="metricCL" class="text-lg font-bold font-mono text-emerald-600 mt-0.5">0.78</div>
+                            <div class="text-[10px] text-slate-400 font-mono"><span class="math-var">C<sub>L</sub></span> = L / (q·c)</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[11px] font-medium text-slate-500">Coef. Arrastre</div>
+                            <div id="metricCD" class="text-lg font-bold font-mono text-amber-600 mt-0.5">0.015</div>
+                            <div class="text-[10px] text-slate-400 font-mono"><span class="math-var">C<sub>D</sub></span> = D / (q·c)</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[11px] font-medium text-slate-500">Eficiencia (<span class="math-var">L/D</span>)</div>
+                            <div id="metricLD" class="text-lg font-bold font-mono text-eafit-blue mt-0.5">52.0</div>
+                            <div class="text-[10px] text-slate-400 font-mono">Fineza aerodinámica</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[11px] font-medium text-slate-500">Sustentación (<span class="math-var">L</span>)</div>
+                            <div id="metricLift" class="text-lg font-bold font-mono text-slate-800 mt-0.5">422 N/m</div>
+                            <div class="text-[10px] text-slate-400 font-mono">q = ½ρU<sub>∞</sub>²</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[11px] font-medium text-slate-500">Arrastre (<span class="math-var">D</span>)</div>
+                            <div id="metricDrag" class="text-lg font-bold font-mono text-slate-800 mt-0.5">8.1 N/m</div>
+                            <div class="text-[10px] text-slate-400 font-mono">Fricción + Presión</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[11px] font-medium text-slate-500">Reynolds (<span class="math-var">Re<sub>c</sub></span>)</div>
+                            <div id="metricRe1" class="text-base font-bold font-mono text-sky-700 mt-0.5">1.98×10⁶</div>
+                            <div id="metricRegime1" class="text-[10px] text-slate-500 font-medium">Flujo Turbulento</div>
+                        </div>
+                    </div>
+
+                    <!-- Gráfica Polar + Explicación Pedagógica Dinámica -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <!-- Curvas Características CL y CD vs Alpha -->
+                        <div class="md:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex flex-col">
+                            <div class="flex justify-between items-center mb-2">
+                                <h3 class="text-xs font-bold uppercase tracking-wide text-eafit-blue">Curvas Características (<span class="math-var">C<sub>L</sub></span>, <span class="math-var">C<sub>D</sub></span> vs <span class="math-var">α</span>)</h3>
+                                <span class="text-[10px] font-mono text-slate-500">Punto de operación en vivo</span>
+                            </div>
+                            <div class="w-full h-48 relative">
+                                <canvas id="polarChartCanvas"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Interpretación Física y Pedagógica -->
+                        <div class="md:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center gap-2 mb-2">
+                                    <span class="w-2 h-2 rounded-full bg-eafit-blue"></span>
+                                    <h3 class="text-xs font-bold uppercase tracking-wide text-eafit-blue">Análisis Físico en Tiempo Real</h3>
+                                </div>
+                                <p id="pedagogicalText1" class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                                    A un ángulo de ataque positivo moderado, la curvatura y la inclinación aceleran el fluido sobre el <strong>extrados</strong> (superficie superior). Por el principio de <strong>Bernoulli</strong>, esta aceleración reduce la presión estática (<span class="math-var">C<sub>p</sub></span> &lt; 0), generando succión hacia arriba, mientras el <strong>intrados</strong> experimenta desaceleración y mayor presión.
+                                </p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                                <span class="text-slate-500">¿Por qué ocurre la pérdida a alto <span class="math-var">α</span>?</span>
+                                <button onclick="switchModule(2)" class="text-eafit-blue hover:text-sky-600 font-semibold underline cursor-pointer">
+                                    Ver Capa Límite en Módulo 2 →
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- MÓDULO 2: CAPA LÍMITE Y PARÁMETROS ASOCIADOS                          -->
+        <!-- ===================================================================== -->
+        <section id="module2Container" class="hidden space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                
+                <!-- COLUMNA IZQUIERDA: CONTROLES DE CAPA LÍMITE (4 cols) -->
+                <div class="lg:col-span-4 space-y-4">
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+                        <div class="border-b border-slate-100 pb-2.5">
+                            <h2 class="font-bold text-eafit-blue text-sm uppercase tracking-wide flex items-center gap-2">
+                                <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+                                Condiciones de Capa Límite
+                            </h2>
+                        </div>
+
+                        <!-- Inspector de Estación x (Destacado) -->
+                        <div class="bg-sky-50/80 p-3 rounded-lg border border-sky-200">
+                            <div class="flex justify-between items-center mb-1">
+                                <label for="sliderStationX" class="text-xs font-bold text-eafit-blue">Estación Axial de Inspección (<span class="math-var">x</span>)</label>
+                                <span id="valStationX" class="font-mono text-sm font-bold text-eafit-blue bg-white px-2 py-0.5 rounded border border-sky-200">0.80 m</span>
+                            </div>
+                            <input type="range" id="sliderStationX" min="0.05" max="2.00" step="0.01" value="0.80" class="w-full">
+                            <p class="text-[11px] text-slate-600 mt-1">Arrastra el control o haz clic directamente sobre la placa en el gráfico.</p>
+                        </div>
+
+                        <!-- Gradiente de Presión Externo -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Gradiente de Presión Externo (<span class="math-var">dP/dx</span>)</label>
+                            <select id="pressureGradientSelect" class="w-full text-xs sm:text-sm rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-800 font-medium focus:border-eafit-blue focus:outline-none">
+                                <option value="zero" selected>Nulo (dP/dx = 0) — Placa plana clásica (Blasius)</option>
+                                <option value="favorable">Favorable (dP/dx &lt; 0) — Flujo acelerado (Tobera / Borde ataque)</option>
+                                <option value="adverse">Adverso (dP/dx &gt; 0) — Flujo desacelerado (Extrados / Difusor)</option>
+                            </select>
+                        </div>
+
+                        <!-- Velocidad U_inf y Longitud de Placa L -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="font-semibold text-slate-700">Velocidad externa (<span class="math-var">U</span><sub>∞</sub>)</span>
+                                    <span id="valU2" class="font-mono font-bold text-sky-700">15 m/s</span>
+                                </div>
+                                <input type="range" id="sliderU2" min="1" max="60" step="1" value="15" class="w-full">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="font-semibold text-slate-700">Longitud total de placa (<span class="math-var">L</span>)</span>
+                                    <span id="valPlateL" class="font-mono font-bold text-slate-700">2.00 m</span>
+                                </div>
+                                <input type="range" id="sliderPlateL" min="0.5" max="5.0" step="0.5" value="2.0" class="w-full">
+                            </div>
+                        </div>
+
+                        <!-- Reynolds Crítico de Transición -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Reynolds crítico (<span class="math-var">Re<sub>x,cr</sub></span>)</span>
+                                <span id="valReCrit" class="font-mono font-bold text-amber-700">5.0×10⁵</span>
+                            </div>
+                            <input type="range" id="sliderReCrit" min="1" max="10" step="0.5" value="5" class="w-full">
+                            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                                <span>1×10⁵ (Rugosa/Turb.)</span>
+                                <span>5×10⁵ (Estándar)</span>
+                                <span>1×10⁶ (Lisa)</span>
+                            </div>
+                        </div>
+
+                        <!-- Fluido Módulo 2 -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Fluido de trabajo</label>
+                            <select id="fluidSelect2" class="w-full text-xs sm:text-sm rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-eafit-blue focus:outline-none">
+                                <option value="air" selected>Aire a 20 °C (ν = 1.516×10⁻⁵ m²/s)</option>
+                                <option value="air_medellin">Aire Medellín ~1500 msnm, 22 °C (ν = 1.83×10⁻⁵ m²/s)</option>
+                                <option value="water">Agua a 20 °C (ν = 1.004×10⁻⁶ m²/s)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- COLUMNA DERECHA: VISUALIZACIÓN DE CAPA LÍMITE + INSPECTOR DE PERFIL (8 cols) -->
+                <div class="lg:col-span-8 space-y-4">
+                    
+                    <!-- Dos Canvas lado a lado en escritorio: Desarrollo Axial (izq) + Inspector Perfil Local u(y) (der) -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        
+                        <!-- Canvas 2A: Desarrollo sobre la placa x = 0..L -->
+                        <div class="md:col-span-7 bg-slate-900 rounded-xl shadow-md overflow-hidden border border-slate-800 flex flex-col">
+                            <div class="px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 flex justify-between items-center">
+                                <span class="text-xs font-bold text-white">Desarrollo Espacial <span class="math-var">δ(x)</span> (Escala vertical ampliada)</span>
+                                <span id="xCritBadge" class="text-[11px] font-mono text-amber-400">x_cr = 0.51 m</span>
+                            </div>
+                            <div class="w-full h-[290px] sm:h-[320px] relative cursor-crosshair">
+                                <canvas id="blPlateCanvas"></canvas>
+                            </div>
+                            <div class="px-3.5 py-2 bg-slate-950 border-t border-slate-800 flex flex-wrap gap-3 text-[11px] text-slate-300">
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-400/50 border border-sky-400"></span> Laminar</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400/50 border border-amber-400"></span> Turbulento</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-rose-400"></span> Estación <span class="math-var">x</span></span>
+                            </div>
+                        </div>
+
+                        <!-- Canvas 2B: Inspector Local del Perfil de Velocidades u(y)/U_inf -->
+                        <div class="md:col-span-5 bg-white rounded-xl shadow-sm overflow-hidden border border-slate-200 flex flex-col">
+                            <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                                <span class="text-xs font-bold text-eafit-blue">Perfil Local <span class="math-var">u(y) / U<sub>∞</sub></span></span>
+                                <span id="localRegimePill" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-100 text-sky-800">Laminar</span>
+                            </div>
+                            <div class="w-full h-[290px] sm:h-[320px] relative">
+                                <canvas id="blProfileCanvas"></canvas>
+                            </div>
+                            <div class="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between text-[10px] text-slate-600 font-mono">
+                                <span class="text-blue-700 font-semibold">— δ (0.99 U∞)</span>
+                                <span class="text-rose-600 font-semibold">-- δ* (Desplaz.)</span>
+                                <span class="text-emerald-700 font-semibold">·- θ (Cant. Mov.)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Panel de Parámetros Locales y Globales de Capa Límite -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[10px] font-medium text-slate-500">Reynolds Local</div>
+                            <div id="blReX" class="text-sm sm:text-base font-bold font-mono text-slate-800 mt-0.5">7.92×10⁵</div>
+                            <div class="text-[10px] text-slate-400 font-mono"><span class="math-var">Re<sub>x</sub></span> = U<sub>∞</sub>x/ν</div>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[10px] font-medium text-slate-500">Espesor Capa (<span class="math-var">δ</span>)</div>
+                            <div id="blDelta" class="text-sm sm:text-base font-bold font-mono text-blue-700 mt-0.5">18.4 mm</div>
+                            <div class="text-[10px] text-slate-400 font-mono">u(δ) = 0.99 U<sub>∞</sub></div>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[10px] font-medium text-slate-500">Esp. Desplaz. (<span class="math-var">δ*</span>)</div>
+                            <div id="blDeltaStar" class="text-sm sm:text-base font-bold font-mono text-rose-600 mt-0.5">2.30 mm</div>
+                            <div class="text-[10px] text-slate-400 font-mono">Déficit másico</div>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[10px] font-medium text-slate-500">Esp. Momentum (<span class="math-var">θ</span>)</div>
+                            <div id="blTheta" class="text-sm sm:text-base font-bold font-mono text-emerald-700 mt-0.5">1.79 mm</div>
+                            <div class="text-[10px] text-slate-400 font-mono">Déficit impulso</div>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[10px] font-medium text-slate-500">Factor de Forma (<span class="math-var">H</span>)</div>
+                            <div id="blShapeH" class="text-sm sm:text-base font-bold font-mono text-eafit-blue mt-0.5">1.29</div>
+                            <div class="text-[10px] text-slate-400 font-mono"><span class="math-var">H</span> = δ* / θ</div>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-[10px] font-medium text-slate-500">Esfuerzo Pared (<span class="math-var">τ<sub>w</sub></span>)</div>
+                            <div id="blTauW" class="text-sm sm:text-base font-bold font-mono text-amber-600 mt-0.5">0.54 Pa</div>
+                            <div id="blCf" class="text-[10px] text-slate-400 font-mono">C<sub>f</sub> = 0.0040</div>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm col-span-2 sm:col-span-1">
+                            <div class="text-[10px] font-medium text-slate-500">Arrastre Placa (<span class="math-var">F<sub>D</sub></span>)</div>
+                            <div id="blTotalDrag" class="text-sm sm:text-base font-bold font-mono text-slate-900 mt-0.5">1.28 N/m</div>
+                            <div class="text-[10px] text-slate-400 font-mono">1 cara (0 → L) · D = ρU²θ(L)</div>
+                        </div>
+                    </div>
+
+                    <!-- Nota Pedagógica de Conexión entre Capa Límite y Perfiles Alares -->
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                        <div class="flex items-start gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-eafit-blue/10 text-eafit-blue flex items-center justify-center shrink-0 mt-0.5">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            </div>
+                            <div class="space-y-1">
+                                <h3 class="text-xs font-bold uppercase tracking-wide text-eafit-blue">Interpretación Física y Conexión con Perfiles Alares (Módulo 1)</h3>
+                                <p id="pedagogicalText2" class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                                    En régimen <strong>laminar (Blasius)</strong>, el perfil de velocidades es parabólico con factor de forma constante <span class="math-var">H = δ*/θ = 2.59</span>. Al superar <span class="math-var">Re<sub>x,cr</sub></span>, los remolinos turbulentos mezclan fluido de alta energía hacia la pared, llenando el perfil (<span class="math-var">H ≈ 1.29</span>) y aumentando drásticamente el esfuerzo cortante <span class="math-var">τ<sub>w</sub></span>.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL DE GUÍA RÁPIDA / RETOS DE LABORATORIO (Sin usar alert()) -->
+    <div id="guideModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+            <div class="bg-eafit-blue text-white px-5 py-4 flex justify-between items-center">
+                <div>
+                    <span class="text-[11px] font-mono uppercase tracking-wider text-amber-300">CI3001 · Termofluidos 2</span>
+                    <h3 class="text-base sm:text-lg font-bold">Guía Rápida y Retos de Laboratorio</h3>
+                </div>
+                <button id="btnCloseGuide" class="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-sm text-slate-700">
+                <p class="text-xs sm:text-sm text-slate-600">
+                    Utiliza este simulador para validar los conceptos teóricos de <strong>flujo externo incompresible</strong>. Intenta resolver estos tres experimentos cortos:
+                </p>
+
+                <!-- Reto 1 -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-eafit-blue text-xs sm:text-sm">Reto 1: Simetría vs. Curvatura (Ángulo de Sustentación Nula)</span>
+                        <button onclick="applyPresetChallenge(1)" class="text-xs bg-eafit-blue hover:bg-eafit-light text-white px-2.5 py-1 rounded font-medium cursor-pointer">Cargar caso</button>
+                    </div>
+                    <p class="text-xs text-slate-600">
+                        Compara el perfil simétrico <strong>NACA 0012</strong> a <span class="math-var">α = 0°</span> frente al perfil asimétrico <strong>NACA 2412</strong> a <span class="math-var">α = 0°</span>. ¿Por qué el perfil con curvatura genera sustentación (<span class="math-var">C<sub>L</sub> &gt; 0</span>) incluso sin ángulo de ataque? ¿A qué ángulo negativo se anula su sustentación (<span class="math-var">α<sub>L=0</sub></span>)?
+                    </p>
+                </div>
+
+                <!-- Reto 2 -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-eafit-blue text-xs sm:text-sm">Reto 2: Entrada en Pérdida (Stall) y Eficiencia Máxima</span>
+                        <button onclick="applyPresetChallenge(2)" class="text-xs bg-eafit-blue hover:bg-eafit-light text-white px-2.5 py-1 rounded font-medium cursor-pointer">Cargar caso</button>
+                    </div>
+                    <p class="text-xs text-slate-600">
+                        Aumenta gradualmente <span class="math-var">α</span> desde 0° hasta 18° en un NACA 2412. Identifica el ángulo donde la eficiencia aerodinámica (<span class="math-var">L/D</span>) es máxima y observa qué ocurre con <span class="math-var">C<sub>L</sub></span>, <span class="math-var">C<sub>D</sub></span> y las líneas de corriente al superar <span class="math-var">α<sub>crít</sub></span> (su valor se indica bajo el deslizador de <span class="math-var">α</span>).
+                    </p>
+                </div>
+
+                <!-- Reto 3 -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-eafit-blue text-xs sm:text-sm">Reto 3: Transición de Capa Límite y Separación de Flujo</span>
+                        <button onclick="applyPresetChallenge(3)" class="text-xs bg-eafit-blue hover:bg-eafit-light text-white px-2.5 py-1 rounded font-medium cursor-pointer">Cargar caso</button>
+                    </div>
+                    <p class="text-xs text-slate-600">
+                        En el <strong>Módulo 2</strong>, mueve la estación <span class="math-var">x</span> desde antes de <span class="math-var">x<sub>cr</sub></span> hasta ~30 % más allá (zona de transición). Observa cómo el factor de forma <span class="math-var">H = δ*/θ</span> baja de 2.59 a ~1.29 y cómo crece <span class="math-var">τ<sub>w</sub></span>, mientras <span class="math-var">δ</span> y <span class="math-var">θ</span> se mantienen continuos (<span class="math-var">θ</span> no puede saltar). Luego activa el <strong>gradiente adverso (<span class="math-var">dP/dx &gt; 0</span>)</strong> y avanza hacia el borde de salida para ver el punto de separación (<span class="math-var">τ<sub>w</sub> ≤ 0</span>).
+                    </p>
+                </div>
+            </div>
+            <div class="bg-slate-50 px-5 py-3 border-t border-slate-200 flex justify-end">
+                <button id="btnCloseGuideFooter" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer">
+                    Entendido, volver al laboratorio
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="bg-white border-t border-slate-200 mt-auto py-3 px-4 text-center text-xs text-slate-500">
+        Herramienta pedagógica interactiva · Asignatura <strong>CI3001 - Termofluidos 2</strong> · BOTERO, F. 2027 · <strong>Universidad EAFIT</strong>
+    </footer>
+
+    <!-- ========================================================================= -->
+    <!-- LÓGICA DE SIMULACIÓN FÍSICA Y RENDERIZADO EN CANVAS                       -->
+    <!-- ========================================================================= -->
+    <script>
+        /**
+         * ESTADO GLOBAL DE LA APLICACIÓN
+         */
+        const state = {
+            activeModule: 1,
+            isPlaying1: true,
+            // Módulo 1: Aerodinámica
+            m1: {
+                preset: '2412',
+                camber: 0.02,      // m (0 a 0.06)
+                camberPos: 0.4,    // p (0.4 fijo para serie típica)
+                thickness: 0.12,   // t/c (0.06 a 0.20)
+                alphaDeg: 5.0,     // grados (-10 a 22)
+                U: 30,             // m/s
+                chord: 1.0,        // m
+                fluid: 'air',
+                rho: 1.204,        // kg/m3
+                mu: 1.825e-5,      // Pa.s
+                showCp: true,
+                showVectors: true,
+                showStreamlines: true,
+                dragMag: 10        // factor de ampliación visual de D (1 = escala real, común con L)
+            },
+            // Módulo 2: Capa Límite
+            m2: {
+                x: 0.80,           // m
+                L: 2.00,           // m
+                U: 15,             // m/s
+                reCrit: 5.0e5,     // Reynolds crítico
+                fluid: 'air',
+                rho: 1.204,
+                nu: 1.516e-5,      // m2/s
+                gradType: 'zero'   // 'zero', 'favorable', 'adverse'
+            }
+        };
+
+        // Longitud relativa de la zona de transición laminar-turbulenta: Δx = TRANSITION_LENGTH_FRAC · x_cr
+        const TRANSITION_LENGTH_FRAC = 0.3;
+
+        // Catálogo de propiedades de fluidos (20 °C; Medellín: ~1495 m, ≈84.6 kPa, 22 °C → ρ = p/(R·T) ≈ 1.00 kg/m³)
+        const FLUIDS = {
+            air: { rho: 1.204, mu: 1.825e-5, nu: 1.516e-5, name: 'Aire (20°C)' },
+            air_medellin: { rho: 0.999, mu: 1.830e-5, nu: 1.832e-5, name: 'Aire Medellín (22°C, 84.6 kPa)' },
+            water: { rho: 998.2, mu: 1.002e-3, nu: 1.004e-6, name: 'Agua (20°C)' }
+        };
+
+        /**
+         * NAVEGACIÓN ENTRE PESTAÑAS
+         */
+        function switchModule(modNum) {
+            state.activeModule = modNum;
+            const mod1 = document.getElementById('module1Container');
+            const mod2 = document.getElementById('module2Container');
+            const tab1 = document.getElementById('tabModule1');
+            const tab2 = document.getElementById('tabModule2');
+
+            if (modNum === 1) {
+                mod1.classList.remove('hidden');
+                mod2.classList.add('hidden');
+                tab1.className = 'tab-active px-4 py-2.5 rounded-t-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer';
+                tab2.className = 'tab-inactive px-4 py-2.5 rounded-t-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer';
+                resizeCanvases();
+                updateModule1();
+            } else {
+                mod1.classList.add('hidden');
+                mod2.classList.remove('hidden');
+                tab2.className = 'tab-active px-4 py-2.5 rounded-t-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer';
+                tab1.className = 'tab-inactive px-4 py-2.5 rounded-t-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer';
+                resizeCanvases();
+                updateModule2();
+            }
+        }
+
+        /**
+         * =====================================================================
+         * MODELO AERODINÁMICO NACA 4 DÍGITOS (MÓDULO 1)
+         * =====================================================================
+         */
+        function computeNacaCoordinates(m, p, t, numPoints = 60) {
+            const upper = [];
+            const lower = [];
+            const camberLine = [];
+
+            for (let i = 0; i <= numPoints; i++) {
+                // Distribución cosenoidal para mayor resolución en borde de ataque y salida
+                const beta = (Math.PI * i) / numPoints;
+                const xc = 0.5 * (1 - Math.cos(beta));
+
+                // Distribución de espesor NACA estándar
+                const yt = 5 * t * (
+                    0.2969 * Math.sqrt(xc) -
+                    0.1260 * xc -
+                    0.3516 * Math.pow(xc, 2) +
+                    0.2843 * Math.pow(xc, 3) -
+                    0.1036 * Math.pow(xc, 4) // Borde de salida cerrado
+                );
+
+                // Línea de curvatura media (camber) y pendiente
+                let yc = 0;
+                let dyc_dx = 0;
+                if (m > 0 && p > 0) {
+                    if (xc < p) {
+                        yc = (m / (p * p)) * (2 * p * xc - xc * xc);
+                        dyc_dx = (2 * m / (p * p)) * (p - xc);
+                    } else {
+                        yc = (m / Math.pow(1 - p, 2)) * ((1 - 2 * p) + 2 * p * xc - xc * xc);
+                        dyc_dx = (2 * m / Math.pow(1 - p, 2)) * (p - xc);
+                    }
+                }
+
+                const theta = Math.atan(dyc_dx);
+
+                const xu = xc - yt * Math.sin(theta);
+                const yu = yc + yt * Math.cos(theta);
+                const xl = xc + yt * Math.sin(theta);
+                const yl = yc - yt * Math.cos(theta);
+
+                upper.push({ x: xu, y: yu, xc });
+                lower.push({ x: xl, y: yl, xc });
+                camberLine.push({ x: xc, y: yc });
+            }
+
+            return { upper, lower, camberLine };
+        }
+
+        /**
+         * Calcula coeficientes aerodinámicos CL y CD de un perfil NACA de 4 dígitos.
+         * Modelo: teoría de perfiles delgados (pendiente 2π, α_L=0 ≈ -2.05·m rad) + redondeo parabólico
+         * hacia CL,max + caída post-pérdida con pendiente continua. CD con fricción de placa mixta
+         * laminar-turbulenta (continua en Re), factor de forma por espesor y término de separación.
+         */
+        function evaluateAirfoilAero(alphaDeg, m, p, t, Re) {
+            const alphaRad = (alphaDeg * Math.PI) / 180;
+
+            // Ángulo de sustentación nula (perfiles delgados)
+            const alphaZeroLiftRad = -2.05 * m;
+            const alphaZeroDeg = (alphaZeroLiftRad * 180) / Math.PI;
+
+            // Pendiente lineal ideal 2π, modulada débilmente por Reynolds (dCL/dα por grado)
+            const reFactor = Math.min(1.02, Math.max(0.85, 0.90 + 0.02 * Math.log10(Math.max(1e4, Re))));
+            const slopeDeg = (2 * Math.PI * reFactor) * Math.PI / 180;
+
+            // CL,max en función de curvatura (con saturación) y Reynolds (continuo, sin escalones)
+            const reTerm = Math.min(0.06, Math.max(-0.12, 0.04 * Math.log10(Math.max(1e4, Re) / 3e6)));
+            const clMaxPos = (1.48 + 9.5 * m - 60 * m * m) * (1 + reTerm);
+            const clMaxNeg = Math.max(0.7, clMaxPos - 22 * m);
+
+            // Longitud angular del redondeo previo al pico (perfiles delgados: pérdida más abrupta)
+            const rounding = Math.min(9, Math.max(5, 7 + 20 * (t - 0.12)));
+
+            // Ángulos de pérdida (resultan del modelo: α_L=0 + CLmax/pendiente + mitad del redondeo)
+            const alphaStallDeg = alphaZeroDeg + clMaxPos / slopeDeg + rounding / 2;
+            const alphaNegStallDeg = alphaZeroDeg - (clMaxNeg / slopeDeg + rounding / 2);
+
+            const dAlpha = alphaDeg - alphaZeroDeg;
+            const sgn = dAlpha >= 0 ? 1 : -1;
+            const u = Math.abs(dAlpha);
+            const cmax = sgn > 0 ? clMaxPos : clMaxNeg;
+            const uR = cmax / slopeDeg - rounding / 2;   // fin del tramo lineal
+            const uS = uR + rounding;                     // pico (pérdida)
+
+            let cl = 0;
+            let stallRatio = 0; // 0 = flujo adherido, >0 = grado de separación
+
+            if (u <= uR) {
+                cl = sgn * slopeDeg * u;
+            } else if (u <= uS) {
+                // Redondeo parabólico: pendiente = slopeDeg en uR y 0 en uS (C¹)
+                const d = uS - u;
+                cl = sgn * (cmax - (slopeDeg / (2 * rounding)) * d * d);
+                stallRatio = 0.25 * Math.pow((u - uR) / rounding, 2); // separación incipiente en el borde de salida
+            } else {
+                // Post-pérdida: transición suave (pendiente nula en el pico) hacia comportamiento de placa inclinada
+                const ex = u - uS;
+                const w = 1 - Math.exp(-Math.pow(0.17 * ex, 2));
+                const plate = 0.85 * Math.sin(2 * alphaRad);
+                cl = sgn * cmax * (1 - w) + plate * w;
+                stallRatio = Math.min(1.0, 0.25 + ex / 6.0);
+            }
+
+            // Arrastre: fricción de placa mixta (Prandtl-Schlichting, Re_cr = 5×10⁵) → continua en Re
+            const reC = 5e5;
+            const aPS = reC * (0.074 / Math.pow(reC, 0.2) - 1.328 / Math.sqrt(reC));
+            const reSafe = Math.max(1e3, Re);
+            const cfBase = reSafe <= reC ? 1.328 / Math.sqrt(reSafe) : 0.074 / Math.pow(reSafe, 0.2) - aPS / reSafe;
+            const cd0 = 2 * cfBase * (1 + 2.2 * t + 60 * Math.pow(t, 4));
+            // Parte parabólica del polar de perfil (NO es arrastre inducido: el flujo es 2D)
+            const cdPerfil = 0.008 * Math.pow(cl - 0.2 * (m / 0.02), 2);
+            const cdStall = 0.42 * Math.pow(stallRatio, 1.8); // continuo desde el inicio de la separación
+            const cd = cd0 + cdPerfil + cdStall;
+
+            return {
+                cl,
+                cd,
+                stallRatio,
+                isStalled: u > uS,
+                alphaStallDeg,
+                alphaNegStallDeg
+            };
+        }
+
+        /**
+         * Calcula el coeficiente de presión Cp(x/c) en extrados e intrados
+         */
+        function computeCpDistribution(xc, isUpper, alphaRad, m, t, cl, stallRatio) {
+            // Efecto de espesor (succión moderada alrededor del 20-30% de cuerda)
+            const cpThickness = -1.8 * t * Math.sin(Math.PI * Math.pow(xc, 0.7));
+
+            // Efecto de sustentación (pico de succión cerca del borde de ataque en extrados)
+            const leadingEdgeFactor = Math.sqrt(Math.max(0.001, (1 - xc) / (xc + 0.06)));
+            const camberFactor = 2.2 * m * Math.sin(Math.PI * xc);
+
+            let cp = 0;
+            if (isUpper) {
+                // Extrados: succión intensa (Cp negativo)
+                cp = cpThickness - 0.42 * cl * leadingEdgeFactor - camberFactor;
+                // Si hay pérdida (stall), el pico de succión colapsa y la presión se vuelve constante (meseta de estela)
+                if (stallRatio > 0.15 && xc > (1 - stallRatio * 0.85)) {
+                    cp = -0.55 - 0.15 * stallRatio;
+                }
+            } else {
+                // Intrados: sobrepresión (Cp positivo) cuando hay sustentación positiva
+                cp = cpThickness + 0.28 * cl * leadingEdgeFactor + 0.6 * camberFactor;
+            }
+
+            // Estancamiento cerca de xc -> 0
+            if (xc < 0.03) {
+                const stagBlend = 1 - xc / 0.03;
+                cp = cp * (1 - stagBlend) + 1.0 * stagBlend;
+            }
+
+            return Math.max(-3.5, Math.min(1.0, cp));
+        }
+
+        /**
+         * =====================================================================
+         * CAMPO DE FLUJO POTENCIAL ALREDEDOR DEL PERFIL (método de paneles tipo Hess-Smith)
+         * Fuentes de intensidad variable + vórtice de intensidad uniforme (circulación Γ = γ·S).
+         * Se usa SOLO para visualizar trayectorias: la circulación se fija con el CL del modelo
+         * (incluida la pérdida), de modo que las líneas de corriente son coherentes con L.
+         * Se trabaja en el sistema del perfil (cuerda unitaria, LE en x=0, TE en x=1, y hacia arriba).
+         * Convención: nodos recorridos en sentido horario; normal exterior n = (-ty, tx).
+         * =====================================================================
+         */
+        const PANEL_N_SIDE = 32;          // paneles por superficie
+        let panelModel = null;
+        let panelModelKey = '';
+
+        function invertMatrix(A, n) {
+            // Gauss-Jordan con pivoteo parcial. A: arreglo de Float64Array (n×n). Devuelve la inversa.
+            const M = A.map((row, i) => {
+                const r = new Float64Array(2 * n);
+                r.set(row, 0);
+                r[n + i] = 1;
+                return r;
+            });
+            for (let c = 0; c < n; c++) {
+                let piv = c;
+                for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+                if (piv !== c) { const tmp = M[c]; M[c] = M[piv]; M[piv] = tmp; }
+                const d = M[c][c];
+                for (let k = 0; k < 2 * n; k++) M[c][k] /= d;
+                for (let r = 0; r < n; r++) {
+                    if (r === c) continue;
+                    const f = M[r][c];
+                    if (f === 0) continue;
+                    for (let k = c; k < 2 * n; k++) M[r][k] -= f * M[c][k];
+                }
+            }
+            return M.map(row => row.slice(n));
+        }
+
+        function buildPanelModel(m, p, t) {
+            const geom = computeNacaCoordinates(m, p, t, PANEL_N_SIDE);
+            const X = [], Y = [];
+            for (let i = geom.lower.length - 1; i >= 0; i--) { X.push(geom.lower[i].x); Y.push(geom.lower[i].y); }
+            for (let i = 1; i < geom.upper.length; i++) { X.push(geom.upper[i].x); Y.push(geom.upper[i].y); }
+            const N = X.length - 1;
+
+            const px = new Float64Array(N), py = new Float64Array(N);
+            const tx = new Float64Array(N), ty = new Float64Array(N);
+            const nx = new Float64Array(N), ny = new Float64Array(N);
+            const len = new Float64Array(N), cpx = new Float64Array(N), cpy = new Float64Array(N);
+            let S = 0;
+            for (let j = 0; j < N; j++) {
+                px[j] = X[j]; py[j] = Y[j];
+                const dx = X[j + 1] - X[j], dy = Y[j + 1] - Y[j];
+                len[j] = Math.hypot(dx, dy);
+                tx[j] = dx / len[j]; ty[j] = dy / len[j];
+                nx[j] = -ty[j]; ny[j] = tx[j];
+                cpx[j] = 0.5 * (X[j] + X[j + 1]); cpy[j] = 0.5 * (Y[j] + Y[j + 1]);
+                S += len[j];
+            }
+
+            const FOUR_PI = 4 * Math.PI, TWO_PI = 2 * Math.PI;
+            const A = Array.from({ length: N }, () => new Float64Array(N));
+            const B = new Float64Array(N);
+            const Ct = new Float64Array(N);   // influencia tangencial de las fuentes en los paneles de borde de salida (0 y N-1)
+            let Dt = 0;                       // idem para el vórtice
+            for (let i = 0; i < N; i++) {
+                for (let j = 0; j < N; j++) {
+                    if (i === j) {
+                        A[i][j] = 0.5;                       // fuente sobre sí misma: σ/2 en la normal exterior
+                        if (i === 0 || i === N - 1) Dt += 0.5; // vórtice: velocidad tangencial exterior γ/2
+                        continue;
+                    }
+                    const rx = cpx[i] - px[j], ry = cpy[i] - py[j];
+                    const x = rx * tx[j] + ry * ty[j];
+                    const z = rx * nx[j] + ry * ny[j];
+                    const l = len[j];
+                    const r1 = x * x + z * z, r2 = (x - l) * (x - l) + z * z;
+                    const a = Math.log(r1 / r2) / FOUR_PI;
+                    const b = Math.atan2(z * l, x * (x - l) + z * z) / TWO_PI;
+                    const sx = a * tx[j] + b * nx[j], sy = a * ty[j] + b * ny[j]; // fuente unitaria
+                    const vx = b * tx[j] - a * nx[j], vy = b * ty[j] - a * ny[j]; // vórtice unitario (horario +)
+                    A[i][j] = sx * nx[i] + sy * ny[i];
+                    B[i] += vx * nx[i] + vy * ny[i];
+                    if (i === 0 || i === N - 1) {
+                        Ct[j] += sx * tx[i] + sy * ty[i];
+                        Dt += vx * tx[i] + vy * ty[i];
+                    }
+                }
+            }
+
+            const Ainv = invertMatrix(A, N);
+            const sigX = new Float64Array(N), sigY = new Float64Array(N), sigH = new Float64Array(N);
+            for (let i = 0; i < N; i++) {
+                let ax = 0, ay = 0, ah = 0;
+                const row = Ainv[i];
+                for (let k = 0; k < N; k++) {
+                    ax -= row[k] * nx[k];
+                    ay -= row[k] * ny[k];
+                    ah -= row[k] * B[k];
+                }
+                sigX[i] = ax; sigY[i] = ay; sigH[i] = ah;
+            }
+
+            // Condición de Kutta: V_t(panel 0) + V_t(panel N-1) = 0
+            const tsx = tx[0] + tx[N - 1], tsy = ty[0] + ty[N - 1];
+            let Cx = 0, Cy = 0, Ch = 0;
+            for (let j = 0; j < N; j++) { Cx += Ct[j] * sigX[j]; Cy += Ct[j] * sigY[j]; Ch += Ct[j] * sigH[j]; }
+            const kuttaX = tsx + Cx, kuttaY = tsy + Cy, kuttaDen = Dt + Ch;
+
+            return {
+                N, S, px, py, tx, ty, nx, ny, len, X, Y,
+                sigX, sigY, sigH, kuttaX, kuttaY, kuttaDen,
+                sigma: new Float64Array(N), gamma: 0, cosA: 1, sinA: 0,
+                m, p, t
+            };
+        }
+
+        // Circulación de Kutta [γ] para un ángulo de ataque dado (para referencia/pruebas)
+        function panelKuttaGamma(M, alphaRad) {
+            return -(Math.cos(alphaRad) * M.kuttaX + Math.sin(alphaRad) * M.kuttaY) / M.kuttaDen;
+        }
+
+        // Fija el estado del campo: ángulo de ataque y circulación para un CL objetivo (CL = 2·γ·S con U=c=1)
+        function setPanelState(M, alphaRad, clTarget) {
+            const ca = Math.cos(alphaRad), sa = Math.sin(alphaRad);
+            const g = clTarget / (2 * M.S);
+            M.gamma = g; M.cosA = ca; M.sinA = sa;
+            for (let j = 0; j < M.N; j++) M.sigma[j] = ca * M.sigX[j] + sa * M.sigY[j] + g * M.sigH[j];
+        }
+
+        // Velocidad adimensional (U∞ = 1) en el punto (xb, yb) del sistema del perfil
+        const _pv = { vx: 0, vy: 0 };
+        function panelVelocity(M, xb, yb) {
+            const INV4PI = 1 / (4 * Math.PI), INV2PI = 1 / (2 * Math.PI);
+            let vx = M.cosA, vy = M.sinA;
+            const g = M.gamma;
+            for (let j = 0; j < M.N; j++) {
+                const rx = xb - M.px[j], ry = yb - M.py[j];
+                const x = rx * M.tx[j] + ry * M.ty[j];
+                const z = rx * M.nx[j] + ry * M.ny[j];
+                const l = M.len[j];
+                const r1 = x * x + z * z + 1e-12, r2 = (x - l) * (x - l) + z * z + 1e-12;
+                const a = Math.log(r1 / r2) * INV4PI;
+                const b = Math.atan2(z * l, x * (x - l) + z * z) * INV2PI;
+                const u = M.sigma[j] * a + g * b;
+                const wv = M.sigma[j] * b - g * a;
+                vx += u * M.tx[j] + wv * M.nx[j];
+                vy += u * M.ty[j] + wv * M.ny[j];
+            }
+            _pv.vx = vx; _pv.vy = vy;
+            return _pv;
+        }
+
+        // ¿El punto (xb, yb) está dentro del perfil? (trazado de rayos sobre el polígono de nodos)
+        function insideAirfoil(M, xb, yb) {
+            if (xb < -0.01 || xb > 1.01 || yb < -0.25 || yb > 0.25) return false;
+            let inside = false;
+            const X = M.X, Y = M.Y;
+            for (let i = 0, j = X.length - 1; i < X.length; j = i++) {
+                if (((Y[i] > yb) !== (Y[j] > yb)) && (xb < (X[j] - X[i]) * (yb - Y[i]) / (Y[j] - Y[i]) + X[i])) inside = !inside;
+            }
+            return inside;
+        }
+
+        // Ordenada del extrados en x/c (aprox.) para ubicar la zona de separación
+        function nacaUpperYAt(xc, m, p, t) {
+            const x = Math.min(1, Math.max(0, xc));
+            const yt = 5 * t * (0.2969 * Math.sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+            let yc = 0, dyc = 0;
+            if (m > 0 && p > 0) {
+                if (x < p) { yc = (m / (p * p)) * (2 * p * x - x * x); dyc = (2 * m / (p * p)) * (p - x); }
+                else { yc = (m / Math.pow(1 - p, 2)) * ((1 - 2 * p) + 2 * p * x - x * x); dyc = (2 * m / Math.pow(1 - p, 2)) * (p - x); }
+            }
+            return yc + yt * Math.cos(Math.atan(dyc));
+        }
+
+        // Peso (0..1) de la zona de agua muerta/estela sobre el extrados posterior cuando hay separación.
+        // Modelo cualitativo: el punto de separación coincide con el usado en la distribución de Cp.
+        function wakeWeight(M, xb, yb, stallRatio) {
+            if (stallRatio <= 0.15) return 0;
+            const xs = 1 - stallRatio * 0.85;
+            if (xb < xs || xb > 2.4) return 0;
+            const yRef = nacaUpperYAt(xb, M.m, M.p, M.t);
+            const dy = yb - yRef;
+            const hh = 0.04 + 0.35 * stallRatio * (Math.min(xb, 2.4) - xs);
+            if (dy < -0.015 || dy > hh) return 0;
+            const fx = Math.min(1, (xb - xs) / 0.12) * Math.min(1, (2.4 - xb) / 0.6);
+            const fy = Math.min(1, (dy + 0.015) / 0.03, (hh - dy) / 0.04);
+            return Math.max(0, Math.min(1, fx * fy));
+        }
+
+        // Campo en coordenadas de pantalla: devuelve velocidad (en unidades de U∞) en ejes de pantalla
+        const _fs = { vx: 0, vy: 0, xb: 0, yb: 0 };
+        function flowAtScreen(M, X, Y, cx, cy, chordPx, ca, sa) {
+            const rx = X - cx, ry = Y - cy;
+            const dx = ca * rx + sa * ry;
+            const dy = -sa * rx + ca * ry;
+            const xb = dx / chordPx + 0.25, yb = -dy / chordPx;
+            const v = panelVelocity(M, xb, yb);
+            const bx = v.vx, by = -v.vy;
+            _fs.vx = bx * ca - by * sa;
+            _fs.vy = bx * sa + by * ca;
+            _fs.xb = xb; _fs.yb = yb;
+            return _fs;
+        }
+
+        // Partículas trazadoras y cache de líneas de corriente para la animación del túnel de viento
+        let particles = [];
+        const PARTICLE_COUNT = 520;
+        const PARTICLE_COLORS = [
+            'rgba(37, 99, 235, 0.85)', 'rgba(59, 130, 246, 0.85)', 'rgba(56, 160, 248, 0.85)',
+            'rgba(56, 189, 248, 0.88)', 'rgba(125, 211, 252, 0.92)', 'rgba(224, 242, 254, 0.95)'
+        ];
+        const streamCache = { key: '', lines: [], lastBuild: 0 };
+
+        function respawnParticle(p, width, height, anywhere) {
+            p.x = anywhere ? Math.random() * width : -8 - Math.random() * 24;
+            p.y = Math.random() * height;
+            p.phase = Math.random() * Math.PI * 2;
+            p.wk = 0;
+            p.sp = 1;
+        }
+
+        function initParticles(width, height) {
+            particles = [];
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const p = {};
+                respawnParticle(p, width, height, true);
+                particles.push(p);
+            }
+            streamCache.key = '';
+        }
+
+        // Integra líneas de corriente (RK2 por longitud de arco) desde el borde izquierdo del túnel
+        function buildStreamlines(M, w, h, cx, cy, chordPx, alphaRad, stallRatio) {
+            const ca = Math.cos(alphaRad), sa = Math.sin(alphaRad);
+            const offsets = [0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.44, 0.54, 0.66, 0.8, 0.95]; // en cuerdas, respecto a cy (las que salen del lienzo se omiten)
+            const lines = [];
+            for (const sign of [-1, 1]) {
+                for (const o of offsets) {
+                    let X = 0, Y = cy + sign * o * chordPx;
+                    if (Y < 2 || Y > h - 2) continue;
+                    const pts = [X, Y, 0];
+                    for (let step = 0; step < 420; step++) {
+                        let r = flowAtScreen(M, X, Y, cx, cy, chordPx, ca, sa);
+                        if (insideAirfoil(M, r.xb, r.yb)) break;
+                        let sp = Math.hypot(r.vx, r.vy);
+                        if (sp < 1e-3) break;
+                        const k1x = r.vx / sp, k1y = r.vy / sp;
+                        r = flowAtScreen(M, X + k1x * 2.5, Y + k1y * 2.5, cx, cy, chordPx, ca, sa);
+                        sp = Math.hypot(r.vx, r.vy);
+                        if (sp < 1e-3) break;
+                        X += (r.vx / sp) * 5;
+                        Y += (r.vy / sp) * 5;
+                        pts.push(X, Y, wakeWeight(M, r.xb, r.yb, stallRatio));
+                        if (X > w + 10 || Y < -20 || Y > h + 20) break;
+                    }
+                    lines.push(pts);
+                }
+            }
+            return lines;
+        }
+
+        /**
+         * ACTUALIZACIÓN Y RENDERIZADO DEL MÓDULO 1
+         */
+        function updateModule1() {
+            const { m1 } = state;
+            const Re = (m1.rho * m1.U * m1.chord) / m1.mu;
+            const aero = evaluateAirfoilAero(m1.alphaDeg, m1.camber, m1.camberPos, m1.thickness, Re);
+
+            const q = 0.5 * m1.rho * m1.U * m1.U; // Presión dinámica [Pa]
+            const lift = aero.cl * q * m1.chord;   // N/m
+            const drag = aero.cd * q * m1.chord;   // N/m
+            const ldRatio = aero.cd > 0 ? aero.cl / aero.cd : 0;
+
+            // Actualizar HUD y Tarjetas de Métricas
+            const nacaCode = m1.preset === 'custom'
+                ? `NACA ${Math.round(m1.camber * 100)}4${String(Math.round(m1.thickness * 100)).padStart(2, '0')}`
+                : `NACA ${m1.preset}`;
+
+            document.getElementById('hudAirfoilName').textContent = nacaCode;
+            document.getElementById('hudRe1').innerHTML = formatScientific(Re);
+            document.getElementById('metricRe1').innerHTML = formatScientific(Re);
+            document.getElementById('metricRegime1').textContent = Re < 5e5 ? 'Flujo Laminar/Trans.' : 'Flujo Turbulento';
+            document.getElementById('alphaCritLabel').textContent = `α_crít ≈ ${aero.alphaStallDeg.toFixed(1)}°`;
+
+            document.getElementById('metricCL').textContent = aero.cl.toFixed(2);
+            document.getElementById('metricCD').textContent = aero.cd.toFixed(4);
+            document.getElementById('metricLD').textContent = ldRatio.toFixed(1);
+            document.getElementById('metricLift').textContent = `${lift.toFixed(1)} N/m`;
+            document.getElementById('metricDrag').textContent = `${drag.toFixed(2)} N/m`;
+
+            // Indicador de pérdida (Stall)
+            const stallBadge = document.getElementById('stallBadge');
+            if (aero.isStalled) {
+                stallBadge.classList.remove('hidden');
+            } else {
+                stallBadge.classList.add('hidden');
+            }
+
+            // Actualizar texto pedagógico dinámico
+            const pedText = document.getElementById('pedagogicalText1');
+            if (aero.isStalled) {
+                pedText.innerHTML = `<span class="text-red-700 font-bold">¡Entrada en pérdida (Stall) detectada!</span> Al superar <span class="math-var">α<sub>crít</sub> ≈ ${aero.alphaStallDeg.toFixed(1)}°</span>, el gradiente adverso de presión en el extrados frena la capa límite hasta separarla de la superficie. Se forma una estela turbulenta ancha que colapsa <span class="math-var">C<sub>L</sub></span> y dispara el arrastre de presión (<span class="math-var">C<sub>D</sub></span>).`;
+            } else if (Math.abs(aero.cl) < 0.05) {
+                pedText.innerHTML = `El perfil opera cerca de su <strong>ángulo de sustentación nula</strong> (<span class="math-var">C<sub>L</sub> ≈ 0</span>). Las distribuciones de velocidad y presión en el extrados e intrados se equilibran, por lo que la fuerza resultante es prácticamente arrastre puro por fricción viscosa y forma (<span class="math-var">D</span>).`;
+            } else if (aero.cl > 0) {
+                pedText.innerHTML = `Con <span class="math-var">α = ${m1.alphaDeg.toFixed(1)}°</span>, la circulación neta acelera el flujo sobre el <strong>extrados</strong>. Por <strong>Bernoulli</strong> (<span class="math-var">P + ½ρV² = cte</span>), la succión superior (<span class="math-var">C<sub>p</sub> &lt; 0</span>) aporta ~70-80% de la sustentación <span class="math-var">L</span>, mientras el intrados aporta empuje por sobrepresión (<span class="math-var">C<sub>p</sub> &gt; 0</span>).`;
+            } else {
+                pedText.innerHTML = `A ángulo de ataque negativo (<span class="math-var">α = ${m1.alphaDeg.toFixed(1)}°</span>), el fluido se acelera por el <strong>intrados</strong> (superficie inferior), invirtiendo el gradiente de presión y generando <strong>sustentación negativa</strong> (carga aerodinámica hacia abajo o <em>downforce</em>).`;
+            }
+
+            // Dibujar gráfica polar
+            drawPolarChart(m1, Re, aero);
+        }
+
+        /**
+         * RENDERIZADO ANIMADO DEL TÚNEL DE VIENTO (CANVAS 1)
+         */
+        let lastTime = 0;
+        function animateTunnel(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            if (state.activeModule === 1) {
+                renderAirfoilScene(dt);
+            }
+            requestAnimationFrame(animateTunnel);
+        }
+
+        function renderAirfoilScene(dt) {
+            const canvas = document.getElementById('airfoilCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            if (w === 0 || h === 0) return;
+
+            const { m1 } = state;
+            const Re = (m1.rho * m1.U * m1.chord) / m1.mu;
+            const aero = evaluateAirfoilAero(m1.alphaDeg, m1.camber, m1.camberPos, m1.thickness, Re);
+            const alphaRad = (m1.alphaDeg * Math.PI) / 180;
+
+            // Fondo técnico oscuro con rejilla sutil
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+            ctx.lineWidth = 1;
+            const gridStep = 40;
+            for (let gx = 0; gx < w; gx += gridStep) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+            }
+            for (let gy = 0; gy < h; gy += gridStep) {
+                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+            }
+
+            // Centro aerodinámico del perfil en pantalla (25% de la cuerda)
+            const cx = w * 0.42;
+            const cy = h * 0.52;
+            const chordPx = Math.min(w * 0.46, 360);
+
+            // Función auxiliar: transforma coordenadas normalizadas del perfil (xc, yc) a píxeles rotados por alpha
+            const toScreen = (xc, yc) => {
+                // Rotar alrededor del punto de cuarto de cuerda (0.25, 0)
+                const dx = (xc - 0.25) * chordPx;
+                const dy = -yc * chordPx; // Y positivo hacia arriba
+                const rx = dx * Math.cos(alphaRad) - dy * Math.sin(alphaRad);
+                const ry = dx * Math.sin(alphaRad) + dy * Math.cos(alphaRad);
+                return { x: cx + rx, y: cy + ry };
+            };
+
+            // 1. LÍNEAS DE CORRIENTE Y PARTÍCULAS TRAZADORAS
+            //    Campo de flujo potencial por método de paneles alrededor del perfil (ver buildPanelModel):
+            //    las trayectorias bordean el perfil, hay punto de remanso, aceleración en el extrados y
+            //    up/downwash. La circulación se ajusta al CL del modelo (incluida la pérdida).
+            //    En pérdida, la zona de separación (agua muerta) es un efecto cualitativo.
+            if (m1.showStreamlines) {
+                if (particles.length === 0) initParticles(w, h);
+
+                const geomKey = `${m1.camber}|${m1.camberPos}|${m1.thickness}`;
+                if (!panelModel || panelModelKey !== geomKey) {
+                    panelModel = buildPanelModel(m1.camber, m1.camberPos, m1.thickness);
+                    panelModelKey = geomKey;
+                    streamCache.key = '';
+                }
+                setPanelState(panelModel, alphaRad, aero.cl);
+                const ca = Math.cos(alphaRad), sa = Math.sin(alphaRad);
+
+                // Líneas de corriente (flujo estacionario): se recalculan al cambiar parámetros, como máximo cada ~70 ms
+                const sKey = `${w}|${h}|${m1.alphaDeg.toFixed(2)}|${aero.cl.toFixed(3)}|${geomKey}|${aero.stallRatio.toFixed(2)}`;
+                const nowMs = performance.now();
+                if (streamCache.key !== sKey && (streamCache.lines.length === 0 || nowMs - streamCache.lastBuild > 70)) {
+                    streamCache.lines = buildStreamlines(panelModel, w, h, cx, cy, chordPx, alphaRad, aero.stallRatio);
+                    streamCache.key = sKey;
+                    streamCache.lastBuild = nowMs;
+                }
+
+                const stallAmp = 16 * aero.stallRatio;
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+                ctx.lineWidth = 1.2;
+                for (let li = 0; li < streamCache.lines.length; li++) {
+                    const pts = streamCache.lines[li];
+                    ctx.beginPath();
+                    for (let k = 0; k < pts.length; k += 3) {
+                        let sy = pts[k + 1];
+                        const wk = pts[k + 2];
+                        if (wk > 0 && stallAmp > 0) sy += Math.sin(pts[k] * 0.08 - lastTime * 0.012 + li) * stallAmp * wk;
+                        if (k === 0) ctx.moveTo(pts[k], sy);
+                        else ctx.lineTo(pts[k], sy);
+                    }
+                    ctx.stroke();
+                }
+
+                // Trazadores: se advectan con la velocidad local del campo (más rápidos sobre el extrados)
+                const speedScale = (m1.U / 30) * 190; // px/s visuales para |V| = U∞
+                for (const p of particles) {
+                    if (state.isPlaying1) {
+                        let remaining = dt;
+                        let guard = 0;
+                        while (remaining > 1e-6 && guard++ < 4) {
+                            const r = flowAtScreen(panelModel, p.x, p.y, cx, cy, chordPx, ca, sa);
+                            if (insideAirfoil(panelModel, r.xb, r.yb)) { respawnParticle(p, w, h, false); break; }
+                            const wk = wakeWeight(panelModel, r.xb, r.yb, aero.stallRatio);
+                            const damp = 1 - 0.65 * wk; // agua muerta tras la separación
+                            const vx = r.vx * damp * speedScale;
+                            const vy = r.vy * damp * speedScale;
+                            const speed = Math.hypot(vx, vy);
+                            const stepT = Math.min(remaining, speed > 1e-3 ? 3 / speed : remaining);
+                            p.x += vx * stepT;
+                            p.y += vy * stepT;
+                            remaining -= stepT;
+                            p.sp = Math.hypot(r.vx, r.vy);
+                            p.wk = wk;
+                        }
+                        if (p.x > w + 10 || p.x < -60 || p.y < -10 || p.y > h + 10) respawnParticle(p, w, h, false);
+                    }
+
+                    const wk = p.wk || 0;
+                    let py = p.y;
+                    if (wk > 0.05 && stallAmp > 0) {
+                        py += Math.sin(p.x * 0.09 - lastTime * 0.014 + p.phase) * stallAmp * wk;
+                    }
+                    const isWake = wk > 0.3;
+                    if (isWake) {
+                        ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
+                    } else {
+                        // Color por velocidad local |V|/U∞: lento = azul, rápido = cian claro
+                        const tcol = Math.max(0, Math.min(1, (p.sp - 0.55) / 1.0));
+                        ctx.fillStyle = PARTICLE_COLORS[Math.min(PARTICLE_COLORS.length - 1, Math.floor(tcol * PARTICLE_COLORS.length))];
+                    }
+                    ctx.beginPath();
+                    ctx.arc(p.x, py, isWake ? 2.4 : 2.0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Obtener geometría NACA
+            const geom = computeNacaCoordinates(m1.camber, m1.camberPos, m1.thickness, 55);
+
+            // 2. VECTORES DE DISTRIBUCIÓN DE PRESIÓN (Cp) SOBRE EL PERFIL
+            if (m1.showCp) {
+                const step = 3;
+                // Extrados (Upper)
+                for (let i = 2; i < geom.upper.length - 1; i += step) {
+                    const pt = geom.upper[i];
+                    const next = geom.upper[i + 1];
+                    const prev = geom.upper[i - 1];
+
+                    const pScr = toScreen(pt.x, pt.y);
+                    const pNext = toScreen(next.x, next.y);
+                    const pPrev = toScreen(prev.x, prev.y);
+
+                    // Vector normal exterior en pantalla
+                    const tx = pNext.x - pPrev.x;
+                    const ty = pNext.y - pPrev.y;
+                    const len = Math.hypot(tx, ty) || 1;
+                    const nx = ty / len;
+                    const ny = -tx / len;
+
+                    const cp = computeCpDistribution(pt.xc, true, alphaRad, m1.camber, m1.thickness, aero.cl, aero.stallRatio);
+                    const arrowLen = Math.min(68, Math.abs(cp) * 28);
+
+                    if (arrowLen > 3) {
+                        const isSuction = cp < 0;
+                        ctx.strokeStyle = isSuction ? 'rgba(34, 211, 238, 0.85)' : 'rgba(244, 63, 94, 0.85)';
+                        ctx.lineWidth = 1.5;
+
+                        const xEnd = pScr.x + nx * arrowLen;
+                        const yEnd = pScr.y + ny * arrowLen;
+
+                        ctx.beginPath();
+                        ctx.moveTo(pScr.x, pScr.y);
+                        ctx.lineTo(xEnd, yEnd);
+                        ctx.stroke();
+
+                        // Punta de flecha (hacia afuera si es succión, hacia la superficie si es sobrepresión)
+                        if (isSuction) {
+                            drawArrowHead(ctx, pScr.x, pScr.y, xEnd, yEnd, 5, 'rgba(34, 211, 238, 0.95)');
+                        } else {
+                            drawArrowHead(ctx, xEnd, yEnd, pScr.x, pScr.y, 5, 'rgba(244, 63, 94, 0.95)');
+                        }
+                    }
+                }
+
+                // Intrados (Lower)
+                for (let i = 2; i < geom.lower.length - 1; i += step) {
+                    const pt = geom.lower[i];
+                    const next = geom.lower[i + 1];
+                    const prev = geom.lower[i - 1];
+
+                    const pScr = toScreen(pt.x, pt.y);
+                    const pNext = toScreen(next.x, next.y);
+                    const pPrev = toScreen(prev.x, prev.y);
+
+                    const tx = pNext.x - pPrev.x;
+                    const ty = pNext.y - pPrev.y;
+                    const len = Math.hypot(tx, ty) || 1;
+                    const nx = -ty / len;
+                    const ny = tx / len;
+
+                    const cp = computeCpDistribution(pt.xc, false, alphaRad, m1.camber, m1.thickness, aero.cl, aero.stallRatio);
+                    const arrowLen = Math.min(68, Math.abs(cp) * 28);
+
+                    if (arrowLen > 3) {
+                        const isSuction = cp < 0;
+                        ctx.strokeStyle = isSuction ? 'rgba(34, 211, 238, 0.85)' : 'rgba(244, 63, 94, 0.85)';
+                        ctx.lineWidth = 1.5;
+
+                        const xEnd = pScr.x + nx * arrowLen;
+                        const yEnd = pScr.y + ny * arrowLen;
+
+                        ctx.beginPath();
+                        ctx.moveTo(pScr.x, pScr.y);
+                        ctx.lineTo(xEnd, yEnd);
+                        ctx.stroke();
+
+                        if (isSuction) {
+                            drawArrowHead(ctx, pScr.x, pScr.y, xEnd, yEnd, 5, 'rgba(34, 211, 238, 0.95)');
+                        } else {
+                            drawArrowHead(ctx, xEnd, yEnd, pScr.x, pScr.y, 5, 'rgba(244, 63, 94, 0.95)');
+                        }
+                    }
+                }
+            }
+
+            // 3. DIBUJAR EL CUERPO DEL PERFIL ALAR
+            ctx.beginPath();
+            geom.upper.forEach((pt, idx) => {
+                const p = toScreen(pt.x, pt.y);
+                if (idx === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
+            });
+            for (let i = geom.lower.length - 1; i >= 0; i--) {
+                const p = toScreen(geom.lower[i].x, geom.lower[i].y);
+                ctx.lineTo(p.x, p.y);
+            }
+            ctx.closePath();
+
+            // Gradiente metálico moderno para el perfil
+            const grad = ctx.createLinearGradient(cx - chordPx * 0.25, cy - 40, cx + chordPx * 0.75, cy + 40);
+            grad.addColorStop(0, '#e2e8f0');
+            grad.addColorStop(0.5, '#94a3b8');
+            grad.addColorStop(1, '#475569');
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Línea de cuerda de referencia (punteada)
+            const le = toScreen(0, 0);
+            const te = toScreen(1, 0);
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.moveTo(le.x, le.y);
+            ctx.lineTo(te.x, te.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 4. VECTORES DE FUERZA AERODINÁMICA (L, D, R) EN EL CENTRO AERODINÁMICO (cx, cy)
+            //    L y D comparten la MISMA escala (K px por unidad de coeficiente). Como CD << CL, D se
+            //    puede ampliar con un factor rotulado (dragMag); R se construye con esas mismas componentes.
+            if (m1.showVectors) {
+                const K = 70;                         // px por unidad de coeficiente (escala común)
+                const dm = m1.dragMag || 1;
+                const liftPx = aero.cl * K;
+                const dragReal = aero.cd * K;
+                let dragPx = dragReal * dm;
+                dragPx = Math.min(dragPx, Math.max(20, w - cx - 80));   // no salir del lienzo
+                const dragTag = dm > 1 ? ` ×${dm}` : '';
+
+                // Punto de origen: centro aerodinámico (cx, cy)
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Vector Sustentación L (Perpendicular a U_inf -> vertical en pantalla)
+                if (Math.abs(liftPx) > 3) {
+                    drawThickVector(ctx, cx, cy, cx, cy - liftPx, '#34d399', `L (${aero.cl.toFixed(2)})`, 9, true);
+                }
+
+                // Vector Arrastre D (Paralelo a U_inf -> horizontal hacia la derecha)
+                const dxEnd = cx + dragPx;
+                drawThickVector(ctx, cx, cy, dxEnd, cy, '#fbbf24', `D${dragTag}`, Math.min(9, Math.max(4, dragPx * 0.6)));
+
+                // Vector Resultante R (suma de L y D tal como se dibujan)
+                if (Math.abs(liftPx) > 3) {
+                    const ry = cy - liftPx;
+                    ctx.save();
+                    ctx.setLineDash([4, 3]);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(cx, ry); ctx.lineTo(dxEnd, ry);
+                    ctx.moveTo(dxEnd, cy); ctx.lineTo(dxEnd, ry);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    drawThickVector(ctx, cx, cy, dxEnd, ry, '#ffffff', dm > 1 ? `R (D${dragTag})` : 'R');
+                }
+
+                // Nota de escala
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '11px JetBrains Mono, monospace';
+                ctx.fillText(`Escala común L y D: ${K} px por unidad de C${dm > 1 ? ` · D ampliada ×${dm}` : ' · D a escala real'}`, 18, h - 38);
+            }
+
+            // Indicador de dirección de corriente libre U_inf
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 12px Inter, sans-serif';
+            ctx.fillText(`U∞ = ${m1.U} m/s →`, 18, h - 18);
+        }
+
+        /**
+         * GRÁFICA INTERACTIVA DE CURVAS POLARES (CL y CD vs ALPHA)
+         */
+        function drawPolarChart(m1, Re, currentAero) {
+            const canvas = document.getElementById('polarChartCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            if (w === 0 || h === 0) return;
+
+            ctx.clearRect(0, 0, w, h);
+
+            const padL = 36, padR = 36, padT = 14, padB = 24;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            const minA = -10, maxA = 22;
+            const minCL = -0.8, maxCL = 2.0;
+            const minCD = 0, maxCD = 0.35;
+
+            const mapX = (a) => padL + ((a - minA) / (maxA - minA)) * plotW;
+            const mapY_CL = (cl) => padT + plotH - ((cl - minCL) / (maxCL - minCL)) * plotH;
+            const mapY_CD = (cd) => padT + plotH - ((cd - minCD) / (maxCD - minCD)) * plotH;
+
+            // Ejes y cuadrícula
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            // Línea CL = 0
+            const yZeroCL = mapY_CL(0);
+            ctx.moveTo(padL, yZeroCL); ctx.lineTo(w - padR, yZeroCL);
+            // Línea alpha = 0
+            const xZeroA = mapX(0);
+            ctx.moveTo(xZeroA, padT); ctx.lineTo(xZeroA, padT + plotH);
+            ctx.stroke();
+
+            // Marco
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.strokeRect(padL, padT, plotW, plotH);
+
+            // Curva CL vs Alpha (Verde)
+            ctx.beginPath();
+            ctx.strokeStyle = '#059669';
+            ctx.lineWidth = 2.2;
+            for (let a = minA; a <= maxA; a += 0.5) {
+                const pt = evaluateAirfoilAero(a, m1.camber, m1.camberPos, m1.thickness, Re);
+                const x = mapX(a);
+                const y = Math.max(padT, Math.min(padT + plotH, mapY_CL(pt.cl)));
+                if (a === minA) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Curva CD vs Alpha (Ámbar)
+            ctx.beginPath();
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 2;
+            for (let a = minA; a <= maxA; a += 0.5) {
+                const pt = evaluateAirfoilAero(a, m1.camber, m1.camberPos, m1.thickness, Re);
+                const x = mapX(a);
+                const y = Math.max(padT, Math.min(padT + plotH, mapY_CD(pt.cd)));
+                if (a === minA) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Línea vertical de operación actual
+            const curX = mapX(m1.alphaDeg);
+            ctx.save();
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = '#003366';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(curX, padT); ctx.lineTo(curX, padT + plotH);
+            ctx.stroke();
+            ctx.restore();
+
+            // Puntos actuales
+            const curY_CL = Math.max(padT, Math.min(padT + plotH, mapY_CL(currentAero.cl)));
+            const curY_CD = Math.max(padT, Math.min(padT + plotH, mapY_CD(currentAero.cd)));
+
+            ctx.fillStyle = '#059669';
+            ctx.beginPath(); ctx.arc(curX, curY_CL, 4.5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+
+            ctx.fillStyle = '#d97706';
+            ctx.beginPath(); ctx.arc(curX, curY_CD, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.stroke();
+
+            // Etiquetas de ejes
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillStyle = '#059669';
+            ctx.fillText('CL', 8, padT + 10);
+            ctx.fillText('1.5', 6, mapY_CL(1.5) + 3);
+            ctx.fillText('0.0', 6, yZeroCL + 3);
+
+            ctx.fillStyle = '#d97706';
+            ctx.fillText('CD', w - 26, padT + 10);
+            ctx.fillText('0.3', w - 26, mapY_CD(0.3) + 3);
+
+            ctx.fillStyle = '#475569';
+            ctx.fillText('-10°', padL - 6, h - 6);
+            ctx.fillText('0°', xZeroA - 5, h - 6);
+            ctx.fillText('+15°', mapX(15) - 10, h - 6);
+            ctx.fillText('α', w - 14, h - 6);
+        }
+
+        /**
+         * =====================================================================
+         * MODELO FÍSICO DE CAPA LÍMITE (MÓDULO 2)
+         * =====================================================================
+         */
+        /**
+         * Capa límite de placa plana SIN gradiente de presión, con transición continua.
+         *  - x < x_cr: Blasius (laminar).
+         *  - x ≥ x_cr: capa turbulenta (ley 1/7) con ORIGEN VIRTUAL x0 elegido para que θ sea continuo
+         *    en x_cr (θ_tur(x_cr − x0) = θ_lam(x_cr)). Entre x_cr y x_cr·(1+TRANSITION_LENGTH_FRAC) las magnitudes
+         *    se mezclan con una función suave (zona de transición); después son plenamente turbulentas.
+         */
+        function blZeroGradient(x, U, nu, reCrit) {
+            const lam = (xx) => {
+                const s = Math.sqrt((U * xx) / nu);
+                return { delta: 5.0 * xx / s, deltaStar: 1.721 * xx / s, theta: 0.664 * xx / s, cf: 0.664 / s };
+            };
+            const tur = (xx) => {
+                const r = Math.pow((U * xx) / nu, 0.2);
+                return { delta: 0.37 * xx / r, deltaStar: 0.046 * xx / r, theta: 0.036 * xx / r, cf: 0.0592 / r };
+            };
+            const xc = (reCrit * nu) / U;
+            if (x < xc) return Object.assign(lam(x), { gamma: 0 });
+
+            const thetaC = 0.664 * xc / Math.sqrt(reCrit);
+            const xpc = Math.pow(thetaC / (0.036 * Math.pow(nu / U, 0.2)), 1 / 0.8);
+            const x0 = xc - xpc;                       // origen virtual turbulento
+            const T = tur(x - x0);
+
+            let g = Math.min(1, (x - xc) / (TRANSITION_LENGTH_FRAC * xc));
+            g = g * g * (3 - 2 * g);                   // smoothstep
+            if (g >= 1) return Object.assign(T, { gamma: 1 });
+
+            const Lm = lam(x);
+            return {
+                delta: (1 - g) * Lm.delta + g * T.delta,
+                deltaStar: (1 - g) * Lm.deltaStar + g * T.deltaStar,
+                theta: (1 - g) * Lm.theta + g * T.theta,
+                cf: (1 - g) * Lm.cf + g * T.cf,
+                gamma: g
+            };
+        }
+
+        function evaluateBoundaryLayer(x, L, U, nu, rho, reCrit, gradType) {
+            const xSafe = Math.max(0.005, x);
+            const ReX = (U * xSafe) / nu;
+            const xCrit = (reCrit * nu) / U;
+
+            // Factores de modificación por gradiente de presión externo (dP/dx)
+            // Favorable: adelgaza delta, llena el perfil (H menor), aumenta tau_w
+            // Adverso: engrosa delta, inflecciona el perfil (H mayor), reduce tau_w -> separación
+            let deltaMult = 1.0;
+            let shapeMod = 1.0;
+            let tauMult = 1.0;
+            let isSeparated = false;
+
+            if (gradType === 'favorable') {
+                deltaMult = 0.78;
+                shapeMod = 0.88;
+                tauMult = 1.32;
+            } else if (gradType === 'adverse') {
+                const progress = Math.min(1.5, xSafe / Math.max(0.5, L * 0.65));
+                deltaMult = 1.0 + 0.85 * progress;
+                shapeMod = 1.0 + 0.65 * progress;
+                tauMult = Math.max(-0.15, 1.0 - 1.15 * progress);
+                if (tauMult <= 0.02) {
+                    isSeparated = true;
+                }
+            }
+
+            const isTurbulent = ReX >= reCrit;
+            const base = blZeroGradient(xSafe, U, nu, reCrit);
+
+            const delta = base.delta * deltaMult;                       // m
+            const deltaStar = base.deltaStar * deltaMult * shapeMod;    // m
+            const theta = base.theta * deltaMult;                       // m
+            const cf = base.cf * tauMult;
+
+            const H = theta > 0 ? deltaStar / theta : 2.59;
+            const q = 0.5 * rho * U * U;
+            const tauW = cf * q; // Pa
+
+            // Arrastre total sobre 1 cara de la placa (0 -> L) por balance de cantidad de movimiento:
+            // D = ρU²θ(L)  ⇒  C_D = 2θ(L)/L. Es consistente con el θ mostrado y reproduce 1.328/√Re_L si todo es laminar.
+            const thetaL = blZeroGradient(Math.max(0.005, L), U, nu, reCrit).theta;
+            const CD_plate = (2 * thetaL) / Math.max(0.005, L);
+            const totalDrag = Math.max(0, CD_plate * q * L);
+
+            return {
+                ReX,
+                xCrit,
+                isTurbulent,
+                inTransition: isTurbulent && base.gamma < 1,
+                gamma: base.gamma,
+                isSeparated,
+                delta,
+                deltaStar,
+                theta,
+                H,
+                cf,
+                tauW,
+                totalDrag,
+                gradType
+            };
+        }
+
+        /**
+         * ACTUALIZACIÓN Y RENDERIZADO DEL MÓDULO 2
+         */
+        function updateModule2() {
+            const { m2 } = state;
+
+            // Asegurar que x <= L
+            if (m2.x > m2.L) {
+                m2.x = m2.L;
+                document.getElementById('sliderStationX').value = m2.x;
+            }
+            document.getElementById('sliderStationX').max = m2.L;
+            document.getElementById('valStationX').textContent = `${m2.x.toFixed(2)} m`;
+
+            const bl = evaluateBoundaryLayer(m2.x, m2.L, m2.U, m2.nu, m2.rho, m2.reCrit, m2.gradType);
+
+            // Actualizar métricas en tarjetas
+            document.getElementById('xCritBadge').textContent = bl.xCrit <= m2.L
+                ? `x_cr = ${bl.xCrit.toFixed(2)} m`
+                : `x_cr > L (Todo Laminar)`;
+
+            document.getElementById('blReX').innerHTML = formatScientific(bl.ReX);
+            document.getElementById('blDelta').textContent = `${(bl.delta * 1000).toFixed(2)} mm`;
+            document.getElementById('blDeltaStar').textContent = `${(bl.deltaStar * 1000).toFixed(2)} mm`;
+            document.getElementById('blTheta').textContent = `${(bl.theta * 1000).toFixed(2)} mm`;
+            document.getElementById('blShapeH').textContent = bl.H.toFixed(2);
+            document.getElementById('blTauW').textContent = `${bl.tauW.toFixed(3)} Pa`;
+            document.getElementById('blCf').innerHTML = `C<sub>f</sub> = ${bl.cf.toFixed(4)}`;
+            document.getElementById('blTotalDrag').textContent = `${bl.totalDrag.toFixed(2)} N/m`;
+
+            // Pill de régimen local
+            const pill = document.getElementById('localRegimePill');
+            if (bl.isSeparated) {
+                pill.textContent = '¡Flujo Separado!';
+                pill.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-red-100 text-red-700 border border-red-300';
+            } else if (bl.inTransition) {
+                pill.textContent = 'Transición';
+                pill.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-orange-100 text-orange-800';
+            } else if (bl.isTurbulent) {
+                pill.textContent = 'Turbulento (1/7)';
+                pill.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-800';
+            } else {
+                pill.textContent = 'Laminar (Blasius)';
+                pill.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-100 text-sky-800';
+            }
+
+            // Actualizar texto pedagógico dinámico
+            const pedText2 = document.getElementById('pedagogicalText2');
+            if (bl.isSeparated) {
+                pedText2.innerHTML = `<span class="text-red-700 font-bold">¡Separación de capa límite!</span> Bajo un gradiente adverso (<span class="math-var">dP/dx &gt; 0</span>), el fluido cercano a la pared pierde toda su energía cinética hasta que el gradiente de velocidad en la pared se anula o invierte (<span class="math-var">∂u/∂y|<sub>y=0</sub> ≤ 0</span>, <span class="math-var">τ<sub>w</sub> ≤ 0</span>). Este es exactamente el mecanismo físico que desencadena la <strong>entrada en pérdida (stall)</strong> en el extrados de un perfil alar.`;
+            } else if (m2.gradType === 'adverse') {
+                pedText2.innerHTML = `Con <strong>gradiente adverso (<span class="math-var">dP/dx &gt; 0</span>)</strong>, la presión aumenta en la dirección del flujo, frenando las capas cercanas a la pared. Observa cómo el perfil adquiere un <strong>punto de inflexión</strong>, el espesor <span class="math-var">δ</span> crece rápidamente y el factor de forma <span class="math-var">H = ${bl.H.toFixed(2)}</span> aumenta acercándose al umbral crítico de separación (<span class="math-var">H ≈ 2.7 - 3.5</span>).`;
+            } else if (m2.gradType === 'favorable') {
+                pedText2.innerHTML = `Con <strong>gradiente favorable (<span class="math-var">dP/dx &lt; 0</span>)</strong>, el flujo externo se acelera, inyectando cantidad de movimiento hacia la pared. La capa límite se mantiene delgada (<span class="math-var">δ = ${(bl.delta * 1000).toFixed(1)} mm</span>), el factor de forma <span class="math-var">H</span> disminuye y se previene la separación (típico de la zona frontal del perfil alar).`;
+            } else if (bl.inTransition) {
+                pedText2.innerHTML = `<strong>Zona de transición</strong> (<span class="math-var">x<sub>cr</sub> ≤ x ≤ ${(bl.xCrit * (1 + TRANSITION_LENGTH_FRAC)).toFixed(2)} m</span>): el perfil pasa de forma gradual de laminar a turbulento. <span class="math-var">θ</span> es continuo (la cantidad de movimiento no puede saltar), <span class="math-var">H</span> baja de 2.59 hacia ~1.29 (ahora <span class="math-var">H = ${bl.H.toFixed(2)}</span>) y <span class="math-var">τ<sub>w</sub></span> crece rápidamente.`;
+            } else if (bl.isTurbulent) {
+                pedText2.innerHTML = `En <span class="math-var">x = ${m2.x.toFixed(2)} m</span> (<span class="math-var">Re<sub>x</sub> &gt; Re<sub>x,cr</sub></span>), la capa límite es <strong>turbulenta</strong>. El intercambio de momento por fluctuaciones turbulentas aplana el perfil de velocidades (<span class="math-var">H ≈ ${bl.H.toFixed(2)}</span> vs <span class="math-var">2.59</span> en laminar). Esto aumenta la fricción superficial (<span class="math-var">τ<sub>w</sub></span>), pero hace que la capa límite sea mucho más resistente a la separación que una laminar.`;
+            } else {
+                pedText2.innerHTML = `En <span class="math-var">x = ${m2.x.toFixed(2)} m</span> (<span class="math-var">Re<sub>x</sub> &lt; Re<sub>x,cr</sub></span>), el flujo sigue la solución <strong>laminar de Blasius</strong> con placa plana (<span class="math-var">dP/dx = 0</span>). El perfil es suave y parabólico con factor de forma <span class="math-var">H = δ*/θ ≈ 2.59</span> y esfuerzo cortante <span class="math-var">τ<sub>w</sub></span> decreciente con <span class="math-var">1/√x</span>.`;
+            }
+
+            renderBoundaryLayerPlate(m2, bl);
+            renderBoundaryLayerProfile(m2, bl);
+        }
+
+        /**
+         * CANVAS 2A: DESARROLLO ESPACIAL DE LA CAPA LÍMITE SOBRE LA PLACA
+         */
+        function renderBoundaryLayerPlate(m2, currentBL) {
+            const canvas = document.getElementById('blPlateCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            if (w === 0 || h === 0) return;
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, w, h);
+
+            const padL = 42, padR = 24, padT = 32, padB = 38;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+            const plateY = padT + plotH;
+
+            // Calcular espesor máximo en x = L para autoescalar visualmente
+            const blEnd = evaluateBoundaryLayer(m2.L, m2.L, m2.U, m2.nu, m2.rho, m2.reCrit, m2.gradType);
+            const maxDelta = Math.max(blEnd.delta * 1.25, 0.005);
+
+            const mapX = (xVal) => padL + (xVal / m2.L) * plotW;
+            const mapY = (yVal) => plateY - (yVal / maxDelta) * plotH;
+
+            // Rejilla de fondo
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 4; i++) {
+                const gy = padT + (i / 4) * plotH;
+                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+            }
+
+            // Dibujar región Laminar y Turbulenta rellenas
+            const steps = 120;
+            for (let i = 0; i < steps; i++) {
+                const x1 = (i / steps) * m2.L;
+                const x2 = ((i + 1) / steps) * m2.L;
+                const xMid = 0.5 * (x1 + x2);
+                const state1 = evaluateBoundaryLayer(x1, m2.L, m2.U, m2.nu, m2.rho, m2.reCrit, m2.gradType);
+                const state2 = evaluateBoundaryLayer(x2, m2.L, m2.U, m2.nu, m2.rho, m2.reCrit, m2.gradType);
+
+                const sx1 = mapX(x1);
+                const sx2 = mapX(x2);
+                const sy1 = mapY(state1.delta);
+                const sy2 = mapY(state2.delta);
+
+                ctx.beginPath();
+                ctx.moveTo(sx1, plateY);
+                ctx.lineTo(sx1, sy1);
+                ctx.lineTo(sx2, sy2);
+                ctx.lineTo(sx2, plateY);
+                ctx.closePath();
+
+                if (state1.isSeparated) {
+                    ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
+                } else if (state1.isTurbulent) {
+                    ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+                } else {
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+                }
+                ctx.fill();
+
+                // Línea de frontera delta(x)
+                ctx.beginPath();
+                ctx.moveTo(sx1, sy1);
+                ctx.lineTo(sx2, sy2);
+                ctx.strokeStyle = state1.isSeparated ? '#fb7185' : (state1.isTurbulent ? '#fbbf24' : '#38bdf8');
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+
+                // Subcapa viscosa simbólica en zona turbulenta
+                if (state1.isTurbulent && !state1.isSeparated) {
+                    ctx.beginPath();
+                    ctx.moveTo(sx1, plateY - (plateY - sy1) * 0.14);
+                    ctx.lineTo(sx2, plateY - (plateY - sy2) * 0.14);
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+            }
+
+            // Banda de la zona de transición
+            if (currentBL.xCrit > 0 && currentBL.xCrit < m2.L) {
+                const xA = mapX(currentBL.xCrit);
+                const xB = mapX(Math.min(m2.L, currentBL.xCrit * (1 + TRANSITION_LENGTH_FRAC)));
+                ctx.fillStyle = 'rgba(251, 191, 36, 0.10)';
+                ctx.fillRect(xA, padT, xB - xA, plateY - padT);
+            }
+
+            // Línea vertical de transición x_cr si ocurre dentro de la placa
+            if (currentBL.xCrit > 0 && currentBL.xCrit < m2.L) {
+                const xCritPx = mapX(currentBL.xCrit);
+                ctx.save();
+                ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.moveTo(xCritPx, padT);
+                ctx.lineTo(xCritPx, plateY);
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = '600 10px JetBrains Mono, monospace';
+                ctx.fillText('Transición', xCritPx + 4, padT + 12);
+            }
+
+            // Placa sólida (y = 0)
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(padL, plateY, plotW, 8);
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(padL, plateY); ctx.lineTo(padL + plotW, plateY); ctx.stroke();
+
+            // Estación de inspección x actual (Línea vertical rosa)
+            const curXPx = mapX(m2.x);
+            const curYPx = mapY(currentBL.delta);
+
+            ctx.strokeStyle = '#fb7185';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(curXPx, padT - 6);
+            ctx.lineTo(curXPx, plateY + 8);
+            ctx.stroke();
+
+            // Punto en delta(x)
+            ctx.fillStyle = '#fb7185';
+            ctx.beginPath();
+            ctx.arc(curXPx, curYPx, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Etiqueta flotante de estación
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px JetBrains Mono, monospace';
+            const labelX = curXPx > w - 110 ? curXPx - 86 : curXPx + 6;
+            ctx.fillText(`x=${m2.x.toFixed(2)}m`, labelX, padT + 26);
+
+            // Ejes y marcas
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillText('x=0', padL - 8, plateY + 22);
+            ctx.fillText(`L=${m2.L.toFixed(1)}m`, padL + plotW - 32, plateY + 22);
+            ctx.fillText(`${(maxDelta * 1000).toFixed(0)}mm`, 4, padT + 8);
+            ctx.fillText('y=0', 14, plateY + 3);
+        }
+
+        /**
+         * CANVAS 2B: INSPECTOR DEL PERFIL LOCAL DE VELOCIDADES u(y)/U_inf
+         */
+        function renderBoundaryLayerProfile(m2, bl) {
+            const canvas = document.getElementById('blProfileCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            if (w === 0 || h === 0) return;
+
+            ctx.clearRect(0, 0, w, h);
+
+            const padL = 38, padR = 22, padT = 24, padB = 34;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            // Escala vertical hasta 1.35 * delta para ver claramente la transición a U_inf
+            const yMax = bl.delta * 1.35;
+            const uMin = bl.isSeparated ? -0.25 : 0;
+            const uMax = 1.15;
+
+            const mapU = (uRatio) => padL + ((uRatio - uMin) / (uMax - uMin)) * plotW;
+            const mapY = (yVal) => padT + plotH - (yVal / yMax) * plotH;
+
+            const xZeroU = mapU(0);
+            const xOneU = mapU(1.0);
+            const yWall = mapY(0);
+
+            // Zona sombreada del déficit de flujo másico (representando delta*)
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.10)';
+            ctx.fillRect(xZeroU, mapY(bl.deltaStar), xOneU - xZeroU, yWall - mapY(bl.deltaStar));
+
+            // Línea de referencia u / U_inf = 1.0 (Corriente libre)
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(xOneU, padT);
+            ctx.lineTo(xOneU, yWall);
+            ctx.stroke();
+            ctx.restore();
+
+            // Eje vertical u = 0
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(xZeroU, padT);
+            ctx.lineTo(xZeroU, yWall);
+            ctx.stroke();
+
+            // Pared inferior y = 0
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(padL, yWall, plotW, 6);
+            ctx.beginPath();
+            ctx.moveTo(padL, yWall);
+            ctx.lineTo(padL + plotW, yWall);
+            ctx.stroke();
+
+            // Calcular puntos del perfil u(y)/U_inf según régimen y gradiente de presión
+            const profilePoints = [];
+            const numPts = 50;
+            for (let i = 0; i <= numPts; i++) {
+                const y = (i / numPts) * yMax;
+                const eta = y / bl.delta; // Coordenada adimensional y / delta
+                let uRatio = 1.0;
+
+                if (eta < 1.0) {
+                    if (bl.isSeparated) {
+                        // Perfil separado con flujo reverso cerca de la pared
+                        uRatio = -0.28 * Math.sin(Math.PI * eta * 1.4) + Math.pow(eta, 1.8) * 1.15;
+                        uRatio = Math.min(0.99, uRatio);
+                    } else if (m2.gradType === 'adverse') {
+                        // Perfil infleccionado (Polinomio de Pohlhausen con lambda negativo)
+                        const s = Math.pow(eta, 2) * (3 - 2 * eta);
+                        uRatio = 0.99 * Math.pow(s, 1.35);
+                    } else if (m2.gradType === 'favorable') {
+                        // Perfil muy lleno cerca de la pared
+                        uRatio = 0.99 * Math.pow(eta, bl.isTurbulent ? 1 / 9 : 1 / 3.2);
+                    } else {
+                        // Sin gradiente: Blasius (sin(π/2·η)) → 1/7 turbulento, mezclados por γ en la transición
+                        const uLam = 0.99 * Math.sin((Math.PI / 2) * eta);
+                        const uTur = 0.99 * Math.pow(eta, 1 / 7);
+                        uRatio = (1 - bl.gamma) * uLam + bl.gamma * uTur;
+                    }
+                } else {
+                    // Transición suave hacia 1.0 fuera de delta
+                    uRatio = 0.99 + 0.01 * Math.min(1, (eta - 1) / 0.25);
+                }
+
+                profilePoints.push({ x: mapU(uRatio), y: mapY(y), uRatio });
+            }
+
+            // Dibujar vectores horizontales de velocidad dentro del perfil
+            ctx.strokeStyle = 'rgba(2, 132, 199, 0.35)';
+            ctx.lineWidth = 1.2;
+            for (let i = 3; i < profilePoints.length; i += 5) {
+                const pt = profilePoints[i];
+                ctx.beginPath();
+                ctx.moveTo(xZeroU, pt.y);
+                ctx.lineTo(pt.x, pt.y);
+                ctx.stroke();
+                drawArrowHead(ctx, xZeroU, pt.y, pt.x, pt.y, 4, 'rgba(2, 132, 199, 0.65)');
+            }
+
+            // Dibujar curva envolvente del perfil u(y)
+            ctx.beginPath();
+            ctx.strokeStyle = '#003366';
+            ctx.lineWidth = 2.6;
+            profilePoints.forEach((pt, idx) => {
+                if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+            });
+            ctx.stroke();
+
+            // LÍNEAS HORIZONTALES DE ESPESORES CARACTERÍSTICOS: delta, delta*, theta
+            // 1. Espesor delta (0.99 U_inf)
+            const yDelta = mapY(bl.delta);
+            ctx.strokeStyle = '#1d4ed8';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(padL, yDelta); ctx.lineTo(padL + plotW, yDelta); ctx.stroke();
+            ctx.fillStyle = '#1d4ed8';
+            ctx.font = 'bold 10px JetBrains Mono, monospace';
+            ctx.fillText(`δ=${(bl.delta * 1000).toFixed(1)}mm`, padL + 4, yDelta - 4);
+
+            // 2. Espesor de desplazamiento delta*
+            const yDeltaStar = mapY(bl.deltaStar);
+            ctx.save();
+            ctx.setLineDash([5, 3]);
+            ctx.strokeStyle = '#e11d48';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(padL, yDeltaStar); ctx.lineTo(padL + plotW, yDeltaStar); ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = '#e11d48';
+            ctx.fillText(`δ*=${(bl.deltaStar * 1000).toFixed(2)}mm`, xOneU - 68, yDeltaStar - 3);
+
+            // 3. Espesor de cantidad de movimiento theta
+            const yTheta = mapY(bl.theta);
+            ctx.save();
+            ctx.setLineDash([2, 2]);
+            ctx.strokeStyle = '#047857';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(padL, yTheta); ctx.lineTo(padL + plotW, yTheta); ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = '#047857';
+            ctx.fillText(`θ=${(bl.theta * 1000).toFixed(2)}mm`, padL + 4, Math.min(yWall - 4, yTheta + 11));
+
+            // Etiquetas ejes
+            ctx.fillStyle = '#475569';
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillText('0', xZeroU - 3, h - 10);
+            ctx.fillText('1.0 U∞', xOneU - 18, h - 10);
+            ctx.fillText('y', 14, padT + 8);
+        }
+
+        /**
+         * UTILIDADES DE DIBUJO VECTORIAL Y FORMATEO
+         */
+        function drawArrowHead(ctx, fromX, fromY, toX, toY, radius, color) {
+            const angle = Math.atan2(toY - fromY, toX - fromX);
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - radius * Math.cos(angle - Math.PI / 6), toY - radius * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(toX - radius * Math.cos(angle + Math.PI / 6), toY - radius * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawThickVector(ctx, x1, y1, x2, y2, color, label, headR = 9, labelLeft = false) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            drawArrowHead(ctx, x1, y1, x2, y2, headR, color);
+
+            if (label) {
+                ctx.fillStyle = color;
+                ctx.font = 'bold 12px Inter, sans-serif';
+                const offX = x2 >= x1 ? 6 : -38;
+                const offY = y2 < y1 ? -6 : (y2 > y1 ? 14 : -6);
+                if (labelLeft) {
+                    ctx.textAlign = 'right';
+                    ctx.fillText(label, x2 - 8, y2 + offY);
+                } else {
+                    ctx.fillText(label, x2 + offX, y2 + offY);
+                }
+            }
+            ctx.restore();
+        }
+
+        function formatScientific(num) {
+            if (num === 0) return '0';
+            const exp = Math.floor(Math.log10(Math.abs(num)));
+            const mantissa = (num / Math.pow(10, exp)).toFixed(2);
+            return `${mantissa}×10<sup>${exp}</sup>`;
+        }
+
+        /**
+         * AJUSTE RESPONSIVO DE RESOLUCIÓN DE TODOS LOS CANVAS
+         */
+        function resizeCanvases() {
+            const canvasIds = ['airfoilCanvas', 'polarChartCanvas', 'blPlateCanvas', 'blProfileCanvas'];
+            canvasIds.forEach(id => {
+                const canvas = document.getElementById(id);
+                if (!canvas || !canvas.parentElement) return;
+                const rect = canvas.parentElement.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    canvas.width = rect.width;
+                    canvas.height = rect.height;
+                }
+            });
+            initParticles(
+                document.getElementById('airfoilCanvas').width || 800,
+                document.getElementById('airfoilCanvas').height || 360
+            );
+        }
+
+        /**
+         * ENLACE DE EVENTOS DE INTERFAZ (SLIDERS, SELECTORES, MODAL)
+         */
+        function bindEvents() {
+            // --- CONTROLES MÓDULO 1 ---
+            const nacaPreset = document.getElementById('nacaPreset');
+            const sliderCamber = document.getElementById('sliderCamber');
+            const sliderThickness = document.getElementById('sliderThickness');
+
+            nacaPreset.addEventListener('change', (e) => {
+                const val = e.target.value;
+                state.m1.preset = val;
+                if (val === '0012') {
+                    state.m1.camber = 0.0; state.m1.thickness = 0.12;
+                } else if (val === '2412') {
+                    state.m1.camber = 0.02; state.m1.thickness = 0.12;
+                } else if (val === '4415') {
+                    state.m1.camber = 0.04; state.m1.thickness = 0.15;
+                }
+                sliderCamber.value = state.m1.camber * 100;
+                sliderThickness.value = state.m1.thickness * 100;
+                document.getElementById('valCamber').textContent = `${(state.m1.camber * 100).toFixed(1)}%`;
+                document.getElementById('valThickness').textContent = `${Math.round(state.m1.thickness * 100)}%`;
+                updateModule1();
+            });
+
+            sliderCamber.addEventListener('input', (e) => {
+                state.m1.camber = parseFloat(e.target.value) / 100;
+                state.m1.preset = 'custom';
+                nacaPreset.value = 'custom';
+                document.getElementById('valCamber').textContent = `${parseFloat(e.target.value).toFixed(1)}%`;
+                updateModule1();
+            });
+
+            sliderThickness.addEventListener('input', (e) => {
+                state.m1.thickness = parseFloat(e.target.value) / 100;
+                state.m1.preset = 'custom';
+                nacaPreset.value = 'custom';
+                document.getElementById('valThickness').textContent = `${e.target.value}%`;
+                updateModule1();
+            });
+
+            document.getElementById('sliderAlpha').addEventListener('input', (e) => {
+                state.m1.alphaDeg = parseFloat(e.target.value);
+                const sign = state.m1.alphaDeg > 0 ? '+' : '';
+                document.getElementById('valAlpha').textContent = `${sign}${state.m1.alphaDeg.toFixed(1)}°`;
+                updateModule1();
+            });
+
+            document.getElementById('sliderU1').addEventListener('input', (e) => {
+                state.m1.U = parseFloat(e.target.value);
+                document.getElementById('valU1').textContent = `${state.m1.U} m/s`;
+                updateModule1();
+            });
+
+            document.getElementById('sliderChord').addEventListener('input', (e) => {
+                state.m1.chord = parseFloat(e.target.value);
+                document.getElementById('valChord').textContent = `${state.m1.chord.toFixed(2)} m`;
+                updateModule1();
+            });
+
+            document.getElementById('fluidSelect1').addEventListener('change', (e) => {
+                const val = e.target.value;
+                state.m1.fluid = val;
+                const customBox = document.getElementById('customFluidInputs1');
+                if (val === 'custom') {
+                    customBox.classList.remove('hidden');
+                    customBox.classList.add('grid');
+                    state.m1.rho = parseFloat(document.getElementById('customRho1').value) || 1.2;
+                    state.m1.mu = (parseFloat(document.getElementById('customMu1').value) || 1.82) * 1e-5;
+                } else {
+                    customBox.classList.add('hidden');
+                    customBox.classList.remove('grid');
+                    state.m1.rho = FLUIDS[val].rho;
+                    state.m1.mu = FLUIDS[val].mu;
+                }
+                updateModule1();
+            });
+
+            document.getElementById('customRho1').addEventListener('input', (e) => {
+                state.m1.rho = Math.max(0.05, parseFloat(e.target.value) || 1.2);
+                updateModule1();
+            });
+
+            document.getElementById('customMu1').addEventListener('input', (e) => {
+                state.m1.mu = Math.max(0.01, parseFloat(e.target.value) || 1.82) * 1e-5;
+                updateModule1();
+            });
+
+            document.getElementById('chkCpVectors').addEventListener('change', (e) => { state.m1.showCp = e.target.checked; });
+            document.getElementById('chkForceVectors').addEventListener('change', (e) => { state.m1.showVectors = e.target.checked; });
+            document.getElementById('chkStreamlines').addEventListener('change', (e) => { state.m1.showStreamlines = e.target.checked; });
+            document.getElementById('selDragScale').addEventListener('change', (e) => { state.m1.dragMag = parseInt(e.target.value, 10) || 1; });
+
+            document.getElementById('btnTogglePlay1').addEventListener('click', (e) => {
+                state.isPlaying1 = !state.isPlaying1;
+                e.target.textContent = state.isPlaying1 ? '⏸ Pausar flujo' : '▶ Reanudar flujo';
+            });
+
+            // --- CONTROLES MÓDULO 2 ---
+            document.getElementById('sliderStationX').addEventListener('input', (e) => {
+                state.m2.x = parseFloat(e.target.value);
+                updateModule2();
+            });
+
+            document.getElementById('pressureGradientSelect').addEventListener('change', (e) => {
+                state.m2.gradType = e.target.value;
+                updateModule2();
+            });
+
+            document.getElementById('sliderU2').addEventListener('input', (e) => {
+                state.m2.U = parseFloat(e.target.value);
+                document.getElementById('valU2').textContent = `${state.m2.U} m/s`;
+                updateModule2();
+            });
+
+            document.getElementById('sliderPlateL').addEventListener('input', (e) => {
+                state.m2.L = parseFloat(e.target.value);
+                document.getElementById('valPlateL').textContent = `${state.m2.L.toFixed(2)} m`;
+                updateModule2();
+            });
+
+            document.getElementById('sliderReCrit').addEventListener('input', (e) => {
+                const factor = parseFloat(e.target.value);
+                state.m2.reCrit = factor * 1e5;
+                document.getElementById('valReCrit').innerHTML = `${factor.toFixed(1)}×10⁵`;
+                updateModule2();
+            });
+
+            document.getElementById('fluidSelect2').addEventListener('change', (e) => {
+                const val = e.target.value;
+                state.m2.fluid = val;
+                state.m2.rho = FLUIDS[val].rho;
+                state.m2.nu = FLUIDS[val].nu;
+                updateModule2();
+            });
+
+            // Clic/toque directo sobre la placa en Canvas 2A para mover estación x
+            const blPlateCanvas = document.getElementById('blPlateCanvas');
+            const handlePlatePointer = (clientX) => {
+                const rect = blPlateCanvas.getBoundingClientRect();
+                const padL = 42, padR = 24;
+                const plotW = rect.width - padL - padR;
+                const relX = Math.max(0.02, Math.min(1, (clientX - rect.left - padL) / plotW));
+                state.m2.x = Math.max(0.05, parseFloat((relX * state.m2.L).toFixed(2)));
+                document.getElementById('sliderStationX').value = state.m2.x;
+                updateModule2();
+            };
+
+            blPlateCanvas.addEventListener('click', (e) => handlePlatePointer(e.clientX));
+            blPlateCanvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) handlePlatePointer(e.touches[0].clientX);
+            }, { passive: true });
+
+            // --- MODAL GUÍA RÁPIDA ---
+            const guideModal = document.getElementById('guideModal');
+            document.getElementById('btnOpenGuide').addEventListener('click', () => guideModal.classList.remove('hidden'));
+            document.getElementById('btnCloseGuide').addEventListener('click', () => guideModal.classList.add('hidden'));
+            document.getElementById('btnCloseGuideFooter').addEventListener('click', () => guideModal.classList.add('hidden'));
+            guideModal.addEventListener('click', (e) => {
+                if (e.target === guideModal) guideModal.classList.add('hidden');
+            });
+        }
+
+        /**
+         * CARGAR PRESETS DE LOS RETOS DE LABORATORIO
+         */
+        function applyPresetChallenge(challengeNum) {
+            document.getElementById('guideModal').classList.add('hidden');
+            if (challengeNum === 1) {
+                switchModule(1);
+                document.getElementById('nacaPreset').value = '2412';
+                document.getElementById('nacaPreset').dispatchEvent(new Event('change'));
+                document.getElementById('sliderAlpha').value = 0;
+                document.getElementById('sliderAlpha').dispatchEvent(new Event('input'));
+            } else if (challengeNum === 2) {
+                switchModule(1);
+                document.getElementById('nacaPreset').value = '2412';
+                document.getElementById('nacaPreset').dispatchEvent(new Event('change'));
+                document.getElementById('sliderAlpha').value = 16.5;
+                document.getElementById('sliderAlpha').dispatchEvent(new Event('input'));
+            } else if (challengeNum === 3) {
+                switchModule(2);
+                document.getElementById('pressureGradientSelect').value = 'adverse';
+                document.getElementById('pressureGradientSelect').dispatchEvent(new Event('change'));
+                document.getElementById('sliderPlateL').value = 2.0;
+                document.getElementById('sliderPlateL').dispatchEvent(new Event('input'));
+                document.getElementById('sliderStationX').value = 1.45;
+                document.getElementById('sliderStationX').dispatchEvent(new Event('input'));
+            }
+        }
+
+        // Inicialización segura al cargar ventana
+        window.addEventListener('resize', () => {
+            resizeCanvases();
+            if (state.activeModule === 1) updateModule1();
+            else updateModule2();
+        });
+
+        window.onload = function () {
+            bindEvents();
+            resizeCanvases();
+            updateModule1();
+            updateModule2();
+            requestAnimationFrame(animateTunnel);
+        };
+    </script>
+</body>
+</html>
